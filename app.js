@@ -6437,6 +6437,7 @@ async function loadLog(text, filename, isAlreadyLoading = false) {
         parsed,
         analysis: STATE.analysis,
       }));
+      window.dispatchEvent(new CustomEvent('lri:session-ready', { detail: { session: STATE.intelligenceSession } }));
     }
 
     // ── Step 3: SQL issues ────────────────────────────
@@ -6745,6 +6746,7 @@ function _onStreamComplete(result, filename, worker) {
       parsed: result.exceptions || [],
       analysis: STATE.analysis,
     }));
+    window.dispatchEvent(new CustomEvent('lri:session-ready', { detail: { session: STATE.intelligenceSession } }));
   }
 
   STATE.parsed   = result.exceptions.map(e => ({ id: e.id, timestamp: e.timestamp, thread: e.thread, level: e.level, source: e.source, message: e.message, isException: true }));
