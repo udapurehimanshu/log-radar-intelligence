@@ -15,7 +15,7 @@
     const parsed = Array.isArray(input.parsed) ? input.parsed : [];
     const analysis = input.analysis || {};
     const sourceId = stableId('source', input.filename || 'pasted-log', 0);
-    const session = { id: stableId('session', input.filename || 'analysis', Date.now()), source: { id: sourceId, filename: input.filename || 'pasted log', kind: 'log' }, records: { screens: [], fields: [], lifecycleEvents: [], apiCalls: [], loggerEvents: [], statusMessages: [], incidents: [], evidence: [] }, relationships: [], createdAt: new Date().toISOString() };
+    const session = { id: stableId('session', input.filename || 'analysis', Date.now()), source: { id: sourceId, filename: input.filename || 'pasted log', kind: 'log' }, rawLines: Array.isArray(input.rawLines) ? input.rawLines : [], records: { screens: [], fields: [], lifecycleEvents: [], apiCalls: [], loggerEvents: [], statusMessages: [], incidents: [], evidence: [] }, relationships: [], createdAt: new Date().toISOString() };
     const screens = new Map();
     parsed.forEach((row, index) => {
       const message = String(row.message || '');
@@ -27,7 +27,7 @@
       if (screenName && !screens.has(screenName)) { const screen = { id: stableId('screen', screenName, screens.size), name: screenName, observed: Boolean(screenMatch) }; screens.set(screenName, screen); session.records.screens.push(screen); }
       if (screenName && screens.has(screenName)) session.relationships.push({ from: screens.get(screenName).id, to: logger.id, provenance: screenMatch ? PROVENANCE.SOURCE : PROVENANCE.TEMPORAL });
     });
-    (analysis.apis || []).forEach((api, index) => session.records.apiCalls.push({ id: stableId('api', api.endpoint || api.name, index), name: api.name || 'Unnamed API', endpoint: api.endpoint || null, method: api.method || null, status: Number.isFinite(api.status) ? api.status : null, durationMs: api.ms ?? null, correlationId: api.correlationId || null, request: api.request || null, response: api.response || null }));
+    (analysis.apis || []).forEach((api, index) => session.records.apiCalls.push({ id: stableId('api', api.endpoint || api.name, index), name: api.name || 'Unnamed API', endpoint: api.endpoint || null, method: api.method || null, status: Number.isFinite(api.status) ? api.status : null, durationMs: api.ms ?? null, correlationId: api.correlationId || null, request: api.request || null, response: api.response || null, headers: api.headers || {}, health: api.health || null, recommendation: api.recommendation || null }));
     (analysis.errors || []).forEach((item, index) => session.records.incidents.push({ id: stableId('incident', item.key || item.message || 'error', index), severity: item.level || item.risk?.level || 'UNKNOWN', summary: item.key || item.message || 'Unclassified error' }));
     return session;
   }

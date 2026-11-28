@@ -6436,6 +6436,7 @@ async function loadLog(text, filename, isAlreadyLoading = false) {
         filename: STATE.currentFile,
         parsed,
         analysis: STATE.analysis,
+        rawLines: STATE.rawLines,
       }));
       window.dispatchEvent(new CustomEvent('lri:session-ready', { detail: { session: STATE.intelligenceSession } }));
     }
@@ -6745,6 +6746,7 @@ function _onStreamComplete(result, filename, worker) {
       filename,
       parsed: result.exceptions || [],
       analysis: STATE.analysis,
+      rawLines: [],
     }));
     window.dispatchEvent(new CustomEvent('lri:session-ready', { detail: { session: STATE.intelligenceSession } }));
   }
