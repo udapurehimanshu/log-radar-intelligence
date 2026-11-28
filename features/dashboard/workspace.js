@@ -1,46 +1,77 @@
-/* Generic, evidence-first analysis workspace. */
-(function (global) {
+/* Investigation-first dashboard. Rendered from the deterministic LRI session only. */
+(function investigationWorkspace() {
   'use strict';
-  const pageSize = 25;
-  let session, state = { query: '', kind: 'all', page: 1, timeline: false };
-  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
-  const failure = (r) => /ERROR|FATAL|Exception|\b4\d\d\b|\b5\d\d\b|\bfailed\b/i.test(`${r.level} ${r.message}`);
-  const kind = (r) => failure(r) ? 'failures' : /https?:\/\/|API|HTTP|webservice|endpoint/i.test(`${r.component} ${r.message}`) ? 'api' : /flexi\.|script|groovy|beanshell|javascript/i.test(`${r.component} ${r.message}`) ? 'scripts' : /field|onfocus|onexit|onchange|validation/i.test(`${r.component} ${r.message}`) ? 'lifecycle' : 'events';
-  const records = () => (session?.records.loggerEvents || []).filter((r) => (state.kind === 'all' || kind(r) === state.kind) && (!state.query || `${r.timestamp} ${r.level} ${r.component} ${r.message}`.toLowerCase().includes(state.query.toLowerCase())));
-  const chips = (all) => ['all', 'failures', 'api', 'scripts', 'lifecycle', 'events'].map((name) => `<button class="lri-filter-chip ${state.kind === name ? 'is-active' : ''}" data-kind="${name}">${name === 'all' ? 'All events' : name} <b>${name === 'all' ? all.length : all.filter((r) => kind(r) === name).length}</b></button>`).join('');
-  const table = (items) => !items.length ? '<div class="lri-empty">No records match the active filters.</div>' : `<div class="lri-table-wrap"><table class="lri-table"><thead><tr><th>Time</th><th>Level</th><th>Component</th><th>Type</th><th>Message</th><th>Evidence</th></tr></thead><tbody>${items.map((r, index) => `<tr class="lri-result-row" data-row="${index}" tabindex="0"><td>${esc(r.timestamp || '—')}</td><td><span class="lri-level">${esc(r.level)}</span></td><td>${esc(r.component || '—')}</td><td>${kind(r)}</td><td>${esc(r.message)}</td><td>Line ${r.sourceLine ?? '—'}</td></tr>`).join('')}</tbody></table></div>`;
-  const timeline = (items) => !items.length ? '<div class="lri-empty">No events match the active filters.</div>' : `<ol class="lri-timeline">${items.map((r) => `<li><time>${esc(r.timestamp || 'Unknown time')}</time> <span class="lri-level">${esc(r.level)}</span> <strong>${esc(r.component || 'Event')}</strong><p>${esc(r.message)}</p><small>Evidence: source line ${r.sourceLine ?? 'unavailable'}</small></li>`).join('')}</ol>`;
+  const root = document.getElementById('lri-workspace');
+  if (!root) return;
+
+  const state = { session: null, query: '', mode: 'all', selectedScreenId: '', selectedFieldId: '', selectedEventId: '' };
+  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const records = () => state.session?.records || { screens: [], fields: [], lifecycleEvents: [], apiCalls: [], loggerEvents: [], statusMessages: [], incidents: [], unmappedEvents: [] };
+  const byTime = list => [...list].sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')));
+  const label = type => ({ load: 'Field loaded', focus: 'Field focus', blur: 'Field exit', change: 'Value changed', input: 'Value entered', select: 'Value selected', validation: 'Validation', submit: 'Submitted', api_trigger: 'API triggered', response: 'Response received' }[type] || type);
+  const tone = event => /ERROR|FATAL|exception|failed/i.test(`${event.level || ''} ${event.message || ''}`) ? 'danger' : event.type === 'validation' ? 'notice' : 'normal';
+  const matching = event => {
+    const q = state.query.trim().toLowerCase();
+    if (!q) return true;
+    return [event.message, event.type, event.level, event.component, event.timestamp, event.field, event.screen].some(v => String(v || '').toLowerCase().includes(q));
+  };
+  function timelineEvents() {
+    const r = records();
+    let events = r.loggerEvents.filter(matching);
+    const selectedScreen = r.screens.find(s => s.id === state.selectedScreenId);
+    if (selectedScreen) events = events.filter(e => e.screen === selectedScreen.name);
+    if (state.mode === 'errors') events = events.filter(e => /ERROR|FATAL|exception|failed/i.test(`${e.level} ${e.message}`));
+    if (state.mode === 'api') events = events.filter(e => /https?:\/\/|webservice|api|response/i.test(e.message));
+    if (state.mode === 'status') events = events.filter(e => r.statusMessages.some(s => s.loggerEventId === e.id));
+    if (state.mode === 'field' && state.selectedFieldId) events = events.filter(e => e.fieldId === state.selectedFieldId);
+    return byTime(events);
+  }
+  function visibleFields() { const r = records(); return state.selectedScreenId ? r.fields.filter(f => f.screenId === state.selectedScreenId) : r.fields; }
+  function selectedField() { const fields = visibleFields(); return fields.find(f => f.id === state.selectedFieldId) || fields[0] || null; }
+  function selectedEvent() { const r = records(); return r.loggerEvents.find(e => e.id === state.selectedEventId) || timelineEvents()[0] || null; }
+  function selectField(id) { state.selectedFieldId = id; render(); }
+  function selectEvent(id) { state.selectedEventId = id; render(); }
+  function metric(kind, value, text) { return `<button class="lri-metric ${state.mode === kind ? 'is-active' : ''}" type="button" data-mode="${kind}"><strong>${esc(value)}</strong><span>${esc(text)}</span></button>`; }
   function render() {
-    const root = document.getElementById('lri-workspace'); if (!root) return;
-    if (!session) { root.innerHTML = '<div class="lri-empty">Upload a log or load a sample to open the investigation workspace.</div>'; return; }
-    const all = session.records.loggerEvents, filtered = records(), pages = Math.max(1, Math.ceil(filtered.length / pageSize));
-    state.page = Math.min(state.page, pages); const visible = filtered.slice((state.page - 1) * pageSize, state.page * pageSize);
-    const failedApi = session.records.apiCalls.filter((api) => api.status >= 400).length;
-    root.innerHTML = `<section class="lri-session-card"><div><span class="lri-eyebrow">Active analysis session</span><strong>${esc(session.source.filename)}</strong><small>${all.length.toLocaleString()} events · ${session.records.apiCalls.length} API calls · ${session.records.screens.length} observed screens</small></div><div class="lri-metrics"><span><b>${all.length}</b> Events</span><span><b>${all.filter(failure).length}</b> Failures</span><span><b>${failedApi}</b> Failed APIs</span></div></section><section class="lri-results-card"><div class="lri-toolbar"><input id="lri-search" value="${esc(state.query)}" placeholder="Search messages, APIs, scripts, fields, users…"><button id="lri-table">Results table</button><button id="lri-timeline">Session timeline</button><button id="lri-export">Download JSON</button></div><div class="lri-filter-row">${chips(all)}</div>${state.timeline ? timeline(visible) : table(visible)}<footer class="lri-pagination"><span>${filtered.length} matching records</span><button data-page="${state.page - 1}" ${state.page === 1 ? 'disabled' : ''}>Previous</button><span>Page ${state.page} of ${pages}</span><button data-page="${state.page + 1}" ${state.page === pages ? 'disabled' : ''}>Next</button></footer></section>`;
-    root.querySelector('#lri-search').oninput = (e) => { state.query = e.target.value; state.page = 1; render(); };
-    root.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => { state.kind = b.dataset.kind; state.page = 1; render(); });
-    root.querySelectorAll('[data-page]').forEach((b) => b.onclick = () => { state.page = Number(b.dataset.page); render(); });
-    root.querySelector('#lri-table').onclick = () => { state.timeline = false; render(); };
-    root.querySelector('#lri-timeline').onclick = () => { state.timeline = true; render(); };
-    root.querySelector('#lri-export').onclick = () => { const blob = new Blob([JSON.stringify({ source: session.source, filters: state, records: filtered }, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'log-radar-intelligence-filtered-events.json'; link.click(); URL.revokeObjectURL(url); };
-    root.querySelectorAll('.lri-result-row').forEach((element) => { const open = () => openDetail(visible[Number(element.dataset.row)]); element.onclick = open; element.onkeydown = (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } }; });
+    const r = records();
+    if (!state.session) { root.innerHTML = `<section class="lri-investigation lri-empty"><h2>Investigation workspace</h2><p>Upload a log file to build an evidence-backed investigation. No sample findings are shown here.</p></section>`; return; }
+    if (!state.selectedScreenId && r.screens[0]) state.selectedScreenId = r.screens[0].id;
+    const fields = visibleFields();
+    if (!fields.some(f => f.id === state.selectedFieldId)) state.selectedFieldId = fields[0]?.id || '';
+    const field = selectedField(), events = timelineEvents(), active = selectedEvent();
+    const lifecycle = field ? byTime(r.lifecycleEvents.filter(e => e.fieldId === field.id)) : [];
+    const fieldLogs = field ? r.loggerEvents.filter(e => e.fieldId === field.id) : [];
+    const fieldIncidents = field ? r.incidents.filter(i => i.fieldId === field.id) : [];
+    const relatedApi = fieldLogs.flatMap(e => r.apiCalls.filter(a => (a.relatedEventIds || []).includes(e.id)));
+    const flow = lifecycle.slice(0, 8);
+    root.innerHTML = `
+      <section class="lri-investigation" aria-label="Investigation workspace">
+        <header class="lri-investigation-head">
+          <div><p class="lri-eyebrow">Active investigation</p><h2>${esc(state.session.source.filename)}</h2><p>Evidence organized from parsed log entries. Relationships without explicit evidence remain unmapped.</p></div>
+          <label class="lri-search"><span>Search evidence</span><input id="lri-investigation-search" value="${esc(state.query)}" placeholder="Search events, fields, errors…" /></label>
+        </header>
+        <div class="lri-metrics" aria-label="Investigation metrics">
+          ${metric('all', r.screens.length, 'Screens identified')}${metric('field', r.fields.length, 'Fields identified')}${metric('api', r.apiCalls.length, 'API calls')}${metric('errors', r.incidents.length, 'Errors observed')}${metric('all', r.loggerEvents.length, 'Logger events')}${metric('status', r.statusMessages.length, 'Status messages')}
+        </div>
+        <section class="lri-flow-card"><div class="lri-section-heading"><div><h3>Observed execution flow</h3><p>${flow.length ? 'Only lifecycle evidence assigned to an explicit field is shown.' : 'No field lifecycle sequence was identified in this log.'}</p></div></div>
+          <div class="lri-flow">${flow.length ? flow.map((e, i) => `<button type="button" data-event="${esc(e.loggerEventId)}" class="lri-flow-step ${tone(e)}"><b>${esc(label(e.type))}</b><small>${esc(e.timestamp || 'No timestamp')}</small></button>${i < flow.length - 1 ? '<span aria-hidden="true">→</span>' : ''}`).join('') : '<span class="lri-muted">Lifecycle evidence will appear when logs explicitly identify a field and event.</span>'}</div>
+        </section>
+        <div class="lri-investigation-grid">
+          <section class="lri-panel lri-timeline-panel"><div class="lri-section-heading"><div><h3>Investigation timeline</h3><p>${events.length} matching event${events.length === 1 ? '' : 's'}</p></div></div><div class="lri-timeline-list">${events.length ? events.slice(0, 80).map(e => `<button type="button" data-event="${esc(e.id)}" class="lri-timeline-row ${e.id === active?.id ? 'selected' : ''} ${tone(e)}"><time>${esc(e.timestamp || 'Unknown time')}</time><b>${esc(e.level || 'EVENT')}</b><span>${esc(e.message || '(no message)')}</span></button>`).join('') : '<p class="lri-muted">No evidence matches the active filters.</p>'}</div></section>
+          <section class="lri-panel lri-field-panel"><div class="lri-section-heading"><div><h3>Field intelligence</h3><p>Evidence-backed field lifecycle</p></div><div class="lri-context-selects">${r.screens.length ? `<label>Screen<select id="lri-screen-select" aria-label="Select screen">${r.screens.map(s => `<option value="${esc(s.id)}" ${s.id === state.selectedScreenId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>` : ''}${fields.length ? `<label>Field<select id="lri-field-select" aria-label="Select field">${fields.map(f => `<option value="${esc(f.id)}" ${f.id === field?.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>` : ''}</div>
+          ${field ? `<div class="lri-field-summary"><div><span>Field</span><strong>${esc(field.name)}</strong></div><div><span>Identifier</span><strong>${esc(field.identifier || 'Not recorded')}</strong></div><div><span>Screen</span><strong>${esc(r.screens.find(s => s.id === field.screenId)?.name || 'Not recorded')}</strong></div><div><span>Observed events</span><strong>${fieldLogs.length}</strong></div></div>
+          <h4>Lifecycle sequence</h4><ol class="lri-lifecycle">${lifecycle.length ? lifecycle.map(e => `<li><button type="button" data-event="${esc(e.loggerEventId)}"><b>${esc(label(e.type))}</b><small>${esc(e.timestamp || 'No timestamp')} · ${esc(e.provenance || 'evidence')}</small></button></li>`).join('') : '<li class="lri-muted">No lifecycle event was confidently associated with this field.</li>'}</ol>
+          <div class="lri-related"><h4>Directly correlated APIs</h4>${relatedApi.length ? relatedApi.map(a => `<p><b>${esc(a.method || 'API')} ${esc(a.endpoint || a.name)}</b>${a.status != null ? ` · HTTP ${esc(a.status)}` : ''}</p>`).join('') : '<p class="lri-muted">No API is directly correlated by an explicit transaction identifier.</p>'}</div>` : '<div class="lri-empty-inline"><h4>No fields identified</h4><p>Field intelligence requires an explicit field identifier/name in the uploaded log.</p></div>'}</section>
+          <aside class="lri-panel lri-evidence-panel"><div class="lri-section-heading"><div><h3>Evidence summary</h3><p>Observed facts, not generated conclusions</p></div></div>${fieldIncidents.length ? `<div class="lri-observed-error"><b>Observed error${fieldIncidents.length > 1 ? 's' : ''}</b><p>${esc(fieldIncidents[0].summary)}</p></div>` : '<p class="lri-muted">No error is explicitly assigned to the selected field.</p>'}<h4>Unmapped events</h4><p>${r.unmappedEvents.length} event${r.unmappedEvents.length === 1 ? '' : 's'} retained because no field relationship could be established.</p><button class="lri-show-unmapped" type="button" data-mode="unmapped">Review unmapped evidence</button></aside>
+        </div>
+        <section class="lri-panel lri-raw-panel"><div class="lri-section-heading"><div><h3>Selected raw evidence</h3><p>${active ? `Line ${esc(active.sourceLine ?? 'unknown')} · ${esc(active.component || 'unknown source')}` : 'Select an event from the timeline.'}</p></div></div>${active ? `<pre>${esc((active.rawLines || [active.message]).join('\n'))}</pre>` : '<p class="lri-muted">No selected event.</p>'}</section>
+      </section>`;
+    root.querySelector('#lri-investigation-search')?.addEventListener('input', e => { state.query = e.target.value; render(); });
+    root.querySelector('#lri-screen-select')?.addEventListener('change', e => { state.selectedScreenId = e.target.value; state.selectedFieldId = ''; render(); });
+    root.querySelector('#lri-field-select')?.addEventListener('change', e => selectField(e.target.value));
+    root.querySelectorAll('[data-event]').forEach(el => el.addEventListener('click', () => selectEvent(el.dataset.event)));
+    root.querySelectorAll('[data-mode]').forEach(el => el.addEventListener('click', () => { const mode = el.dataset.mode; if (mode === 'unmapped') { state.query = ''; state.mode = 'all'; render(); document.querySelector('.lri-evidence-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; } state.mode = mode; render(); }));
   }
-  function matchingApi(row) {
-    const text = `${row.component || ''} ${row.message || ''}`.toLowerCase();
-    return session.records.apiCalls.find((api) => (api.name && text.includes(api.name.toLowerCase())) || (api.endpoint && text.includes(api.endpoint.toLowerCase()))) || null;
-  }
-  function openDetail(row) {
-    const api = matchingApi(row); const line = Number.isInteger(row.sourceLine) ? row.sourceLine : null;
-    const start = line === null ? 0 : Math.max(0, line - 12), end = line === null ? 0 : Math.min(session.rawLines.length, line + 13);
-    const raw = session.rawLines.length && line !== null ? session.rawLines.slice(start, end).map((value, index) => `${String(start + index + 1).padStart(6, ' ')}  ${value}`).join('\n') : 'Raw source context is unavailable for this streaming result.';
-    const apiDetails = api ? `<section class="lri-detail-card"><h4>Request</h4><p><b>${esc(api.method || 'Method not logged')}</b> ${esc(api.endpoint || 'Endpoint not logged')}</p><pre>${esc(api.request || 'Request payload not logged')}</pre><h4>Response</h4><p>HTTP ${esc(api.status ?? 'not logged')} · ${esc(api.durationMs ?? 'duration not logged')} ms</p><pre>${esc(api.response || 'Response body not logged')}</pre><h4>Headers</h4><pre>${esc(JSON.stringify(api.headers || {}, null, 2))}</pre></section>` : '<div class="lri-empty">No API record is directly matched to this event. API mapping remains unavailable rather than inferred.</div>';
-    const overview = `<section class="lri-detail-card"><h4>Evidence context</h4><dl><dt>Timestamp</dt><dd>${esc(row.timestamp || 'Not logged')}</dd><dt>Component</dt><dd>${esc(row.component || 'Not logged')}</dd><dt>Classification</dt><dd>${esc(kind(row))}</dd><dt>Source line</dt><dd>${line === null ? 'Unavailable' : line + 1}</dd></dl><h4>Observed message</h4><pre>${esc(row.message)}</pre></section>`;
-    const modal = document.createElement('div'); modal.className = 'lri-detail-backdrop';
-    modal.innerHTML = `<section class="lri-detail-modal" role="dialog" aria-modal="true" aria-label="Event investigation"><header><div><span class="lri-level">${esc(row.level)}</span><h3>Event investigation</h3><small>${esc(session.source.filename)} · line ${line === null ? 'unavailable' : line + 1}</small></div><button data-close aria-label="Close">×</button></header><div class="lri-detail-summary"><b>Evidence-first diagnosis</b><span>${esc(row.message.split('\n')[0])}</span></div><nav><button data-tab="overview" class="is-active">Overview & Context</button><button data-tab="api">API Details</button><button data-tab="raw">Raw Log Lines (${session.rawLines.length && line !== null ? end - start : 0})</button></nav><div class="lri-detail-content">${overview}</div></section>`;
-    const content = modal.querySelector('.lri-detail-content'); const tabs = { overview, api: apiDetails, raw: `<section class="lri-detail-card"><button class="lri-copy" data-copy>Copy all</button><pre>${esc(raw)}</pre></section>` };
-    modal.querySelectorAll('[data-tab]').forEach((button) => button.onclick = () => { modal.querySelectorAll('[data-tab]').forEach((tab) => tab.classList.remove('is-active')); button.classList.add('is-active'); content.innerHTML = tabs[button.dataset.tab]; bindCopy(content); });
-    modal.querySelector('[data-close]').onclick = () => modal.remove(); modal.onclick = (event) => { if (event.target === modal) modal.remove(); }; document.body.appendChild(modal); bindCopy(content);
-  }
-  function bindCopy(container) { const button = container.querySelector('[data-copy]'); if (button) button.onclick = () => navigator.clipboard?.writeText(container.querySelector('pre').textContent); }
-  global.addEventListener('lri:session-ready', (e) => { session = e.detail.session; state = { query: '', kind: 'all', page: 1, timeline: false }; render(); });
-})(window);
+  window.addEventListener('lri:session-ready', event => { state.session = event.detail.session; state.query = ''; state.mode = 'all'; state.selectedScreenId = ''; state.selectedFieldId = ''; state.selectedEventId = ''; render(); });
+  render();
+})();

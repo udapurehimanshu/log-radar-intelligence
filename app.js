@@ -1201,8 +1201,12 @@ function extractUsers(text) {
 }
 
 function extractScreen(text) {
-  const m = text.match(/Screen:\s*([A-Z0-9_]+)/i);
-  return m ? m[1] : null;
+  const explicit = text.match(/(?:Screen|Page):\s*([A-Z0-9_./-]+)/i);
+  if (explicit) return explicit[1];
+  const entered = text.match(/_onPageEntered~([A-Z][A-Z0-9_]{2,})/);
+  if (entered) return entered[1];
+  const flexi = text.match(/\b([A-Z][A-Z0-9_]{2,})\.runScript:/);
+  return flexi ? flexi[1] : null;
 }
 
 function extractTransaction(text) {
@@ -6062,8 +6066,7 @@ function hexToRgb(hex) {
 
 // ─── Helper Extractors ────────────────────────────────────────────────────────
 function extractScreenFromMsg(msg) {
-  const m = msg.match(/Screen:\s*([A-Z0-9_]+)/i);
-  return m ? m[1] : null;
+  return extractScreen(String(msg || ''));
 }
 function extractUserFromMsg(msg) {
   const m = msg.match(/User:\s*([A-Z0-9_]+)/i);
@@ -6744,14 +6747,14 @@ function _onStreamComplete(result, filename, worker) {
   if (window.LRI) {
     STATE.intelligenceSession = window.LRI.store.setSession(window.LRI.createSession({
       filename,
-      parsed: result.exceptions || [],
+      parsed: result.evidenceEvents || result.exceptions || [],
       analysis: STATE.analysis,
       rawLines: [],
     }));
     window.dispatchEvent(new CustomEvent('lri:session-ready', { detail: { session: STATE.intelligenceSession } }));
   }
 
-  STATE.parsed   = result.exceptions.map(e => ({ id: e.id, timestamp: e.timestamp, thread: e.thread, level: e.level, source: e.source, message: e.message, isException: true }));
+  STATE.parsed   = (result.evidenceEvents || result.exceptions || []).map(e => ({ ...e, isException: e.isException || /Exception|Error:|FATAL|ORA-\d{5}|TargetError/i.test(e.message || '') }));
   STATE.filtered = [...STATE.parsed];
 
   const ttEl = document.getElementById('topbar-title');
@@ -7012,7 +7015,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Theme preference is local to this browser and does not affect analysis data.
   const themeToggle = document.getElementById('theme-toggle');
-  const savedTheme = localStorage.getItem('lri_theme') || 'dark';
+  const savedTheme = localStorage.getItem('lri_theme') || 'light';
   document.body.dataset.theme = savedTheme;
   if (themeToggle) {
     themeToggle.textContent = savedTheme === 'dark' ? 'Light' : 'Dark';
@@ -7021,6 +7024,15 @@ document.addEventListener('DOMContentLoaded', () => {
       document.body.dataset.theme = nextTheme;
       localStorage.setItem('lri_theme', nextTheme);
       themeToggle.textContent = nextTheme === 'dark' ? 'Light' : 'Dark';
+    });
+  }
+
+  const sidebarToggle = document.getElementById('sidebar-toggle');
+  if (sidebarToggle) {
+    sidebarToggle.addEventListener('click', () => {
+      const isOpen = document.body.classList.toggle('sidebar-open');
+      sidebarToggle.setAttribute('aria-expanded', String(isOpen));
+      sidebarToggle.textContent = isOpen ? 'Close' : 'Menu';
     });
   }
 

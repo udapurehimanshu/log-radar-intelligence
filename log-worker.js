@@ -56,7 +56,20 @@ const WS = {
   transaction: null,
   module: null,
   moduleScores: {},
+  evidenceEvents: [],
 };
+
+const MAX_EVIDENCE_EVENTS = 20000;
+function extractFlexiScreen(msg) {
+  const explicit = msg.match(/(?:Screen|Page)\s*[:=]\s*([\w./-]+)/i);
+  if (explicit) return explicit[1];
+  const entered = msg.match(/_onPageEntered~([A-Z][A-Z0-9_]{2,})/);
+  if (entered) return entered[1];
+  // Only a page-entering script establishes a screen; other runScript entries
+  // name fields and services, not application pages.
+  const script = msg.match(/\b([A-Z][A-Z0-9_]{2,})\.runScript:_onPageEntered~/);
+  return script ? script[1] : null;
+}
 
 // ─── Regex Patterns ───────────────────────────────────────────────────────────
 const RE_M1_FLEXI = /^\[(FATAL|ERROR|WARN|INFO|DEBUG|TRACE)\s*\]\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}[\.\d]*)\s+\[([^\]]+)\]\[(.*?)\]\s+(\S+)\s+-\s+(.+)$/i;
@@ -570,7 +583,12 @@ function processEntry(e) {
 
   const msg = e.message;
   const uM = msg.match(/User:\s*([A-Z0-9_]+)/i); if (uM) WS.users.add(uM[1]);
-  if (!WS.screen) { const sm = msg.match(/Screen:\s*([A-Z0-9_]+)/i); if (sm) WS.screen = sm[1]; }
+  const directScreen = extractFlexiScreen(msg);
+  if (directScreen) {
+    WS.threadContexts[e.thread || 'main'] = { ...(WS.threadContexts[e.thread || 'main'] || {}), screen: directScreen };
+    if (!WS.screen) WS.screen = directScreen;
+  }
+  e.screen = directScreen || WS.threadContexts[e.thread || 'main']?.screen || null;
   if (!WS.transaction) { const tm = msg.match(/[Tt]ransaction:\s*([^\n,\.]+)/); if (tm) WS.transaction = tm[1].trim(); }
 
   for (const [mod, kws] of Object.entries(MODULE_KB)) {
@@ -592,6 +610,12 @@ function processEntry(e) {
   if (lvl === 'WARN' && WS.warnings.length < 2000) {
     const cl = classifyWarning(msgL);
     WS.warnings.push({ id: e.id, timestamp: e.timestamp, source: e.source, message: msg.substring(0, 500), classification: cl.type, impact: cl.impact, causesFutureFailure: cl.future });
+  }
+
+  // Keep bounded, normalized evidence for the investigation UI. This avoids
+  // discarding all screen/field context in the streaming path.
+  if (WS.evidenceEvents.length < MAX_EVIDENCE_EVENTS) {
+    WS.evidenceEvents.push({ id: e.id, timestamp: e.timestamp, thread: e.thread, level: e.level, source: e.source, message: e.message, rawLines: e.rawLines || [e.message], index: e.id, screen: e.screen });
   }
 
   if (msgL.includes('executequery') || msgL.includes('select ') || msgL.includes('insert ') || msgL.includes('update ')) WS.dbStarts++;
@@ -622,10 +646,12 @@ function processChunk(text, isLast) {
     if (!line.trim()) continue;
     const p = parseLine(line);
     if (p) {
+      p.rawLines = [line];
       const done = flushEntry(p);
       if (done) processEntry(done);
     } else if (WS.currentEntry) {
       WS.currentEntry.message += '\n' + line;
+      WS.currentEntry.rawLines.push(line);
     }
   }
 
@@ -779,6 +805,7 @@ function finalizeState() {
     firstTimestamp: WS.firstTimestamp,
     lastTimestamp: WS.lastTimestamp,
     timeline: WS.timeline.slice(0, 10000), // cap for transfer
+    evidenceEvents: WS.evidenceEvents,
   };
 }
 
@@ -813,7 +840,7 @@ self.onmessage = function (ev) {
 
   if (type === 'RESET') {
     Object.assign(WS, {
-      currentEntry: null, entryId: 0, lineTail: '',
+      currentEntry: null, entryId: 0, lineTail: '', evidenceEvents: [],
       apis: [], exceptions: [], sqlIssues: [], warnings: [], timeline: [],
       logCounts: { FATAL: 0, ERROR: 0, WARN: 0, INFO: 0, DEBUG: 0, TRACE: 0 },
       totalLines: 0, threadContexts: {}, threadLastTimes: {}, threadApiStates: {},

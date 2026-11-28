@@ -9,6 +9,7 @@
 
 # Runtime and diagnostic output
 logs/
+sample logs/
 *.log
 !test_upload.log
 coverage/
