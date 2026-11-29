@@ -183,6 +183,31 @@ const server = http.createServer(async (req, res) => {
     return handleTail(req, res);
   }
 
+  if (pathname === '/api/replay' && req.method === 'POST') {
+    let payload;
+    try { payload = await readBody(req); } catch (_) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'Invalid JSON body' }));
+    }
+    const { url, method = 'GET', headers = {}, body } = payload || {};
+    if (!url || !/^https?:\/\//i.test(url)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'Valid http/https URL required' }));
+    }
+    const start = Date.now();
+    try {
+      const opts = { method: method.toUpperCase(), headers: headers || {} };
+      if (body && !['GET', 'HEAD'].includes(opts.method)) opts.body = typeof body === 'string' ? body : JSON.stringify(body);
+      const r = await fetch(url, opts);
+      const text = await r.text();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: true, status: r.status, ms: Date.now() - start, body: text.slice(0, 20000) }));
+    } catch (err) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: err.message, ms: Date.now() - start }));
+    }
+  }
+
   if (pathname === '/api/open-in-editor' && req.method === 'POST') {
     return await handleOpenInEditor(req, res);
   }

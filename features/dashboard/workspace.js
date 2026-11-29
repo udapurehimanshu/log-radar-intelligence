@@ -207,14 +207,22 @@
 
     const lineage = traceVariableLineage(fullText);
     const silentHangs = (r.unreturnedApis || []).filter(u => !targetEvent?.thread || u.thread === targetEvent.thread);
+    let brainExtra = null;
+    if (failingApi && typeof window !== 'undefined' && window.LOGRADAR_BRAIN?.investigateAPI) {
+      try {
+        const br = window.LOGRADAR_BRAIN.investigateAPI({ name: failingApi.name, endpoint: failingApi.endpoint, status: failingApi.status, ms: failingApi.durationMs, response: failingApi.response, request: failingApi.request });
+        if (br?.investigation) brainExtra = br.investigation;
+      } catch (_) {}
+    }
 
     return {
       cause: primary.title,
       confidence: primary.score,
       tier,
       evidence: primary.evidence,
-      fix: primary.fix,
-      nextCheck: primary.nextCheck,
+      fix: brainExtra?.loggerSuggestion || primary.fix,
+      nextCheck: brainExtra?.nextSteps || primary.nextCheck,
+      brainRecs: (brainExtra?.recommendations || []).slice(0, 3),
       secondary,
       expression: exprM?.[1] || null,
       lineage,
@@ -428,7 +436,10 @@
               <button type="button" id="lri-compare-btn" class="lri-tool-btn">${state.compareDiff ? 'Clear diff' : 'Compare baseline'}</button>
               <input type="file" id="lri-compare-input" style="display:none" accept=".log,.txt,.json" />
               <button type="button" id="lri-tail-btn" class="lri-tool-btn ${state.tailTimer ? 'is-active' : ''}">${state.tailTimer ? 'Stop tail' : 'Tail local file'}</button>
+              <button type="button" id="lri-save-preset-btn" class="lri-tool-btn" data-tooltip="Save current search, thread & filter as a 1-click preset">+ Save filter</button>
+              <button type="button" id="lri-export-md-btn" class="lri-tool-btn" data-tooltip="Download standalone Markdown investigation report">Export .md</button>
             </div>
+            ${(() => { try { const ps = JSON.parse(localStorage.getItem('lri_filter_presets_v1') || '[]'); return ps.length ? `<div class="lri-preset-row">${ps.map((p, i) => `<button type="button" class="lri-preset-chip" data-preset-idx="${i}">${esc(p.label)}</button><button type="button" class="lri-preset-del" data-preset-del="${i}" title="Remove preset">×</button>`).join('')}</div>` : ''; } catch (_) { return ''; } })()}
           </div>
         </header>
         ${state.compareDiff ? `<section class="lri-diff-banner"><div><b>Baseline Diff vs ${esc(state.compareDiff.baselineName)}</b><span>Errors: ${state.compareDiff.baseErrors} → ${state.compareDiff.currErrors} · New incidents: ${state.compareDiff.newIncidents.length}${state.compareDiff.missingFields.length ? ` · Missing fields: ${state.compareDiff.missingFields.join(', ')}` : ''}</span></div>${state.compareDiff.newIncidents.length ? `<ul>${state.compareDiff.newIncidents.map(i => `<li>${esc(i.summary.slice(0, 140))}</li>`).join('')}</ul>` : '<p class="lri-muted">No new incident signatures compared to baseline.</p>'}</section>` : ''}
@@ -509,6 +520,43 @@
       const md = buildTicketMarkdown(r, field, trace);
       try { await navigator.clipboard.writeText(md); btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy PR / Ticket'; }, 1600); } catch (_) {}
     });
+    root.querySelector('#lri-export-md-btn')?.addEventListener('click', () => {
+      const md = trace ? buildTicketMarkdown(r, field, trace) : `# Investigation Report: ${state.session?.source?.filename || 'Log'}\n- Events: ${r.loggerEvents.length}\n- Incidents: ${r.incidents.length}`;
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${(state.session?.source?.filename || 'investigation').replace(/[^a-z0-9._-]+/gi, '_')}_report.md`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    root.querySelector('#lri-save-preset-btn')?.addEventListener('click', () => {
+      const label = state.query || state.selectedThread || (state.mode !== 'all' ? state.mode : 'Errors');
+      const name = window.prompt('Preset name:', label);
+      if (!name) return;
+      try {
+        const ps = JSON.parse(localStorage.getItem('lri_filter_presets_v1') || '[]');
+        ps.unshift({ label: name.trim().slice(0, 24), query: state.query, mode: state.mode, thread: state.selectedThread, hideNoise: state.hideNoise });
+        localStorage.setItem('lri_filter_presets_v1', JSON.stringify(ps.slice(0, 6)));
+        render();
+      } catch (_) {}
+    });
+    root.querySelectorAll('[data-preset-idx]').forEach(el => el.addEventListener('click', () => {
+      try {
+        const ps = JSON.parse(localStorage.getItem('lri_filter_presets_v1') || '[]');
+        const p = ps[Number(el.dataset.presetIdx)];
+        if (!p) return;
+        state.query = p.query || ''; state.mode = p.mode || 'all'; state.selectedThread = p.thread || ''; state.hideNoise = !!p.hideNoise;
+        render();
+      } catch (_) {}
+    }));
+    root.querySelectorAll('[data-preset-del]').forEach(el => el.addEventListener('click', () => {
+      try {
+        const ps = JSON.parse(localStorage.getItem('lri_filter_presets_v1') || '[]');
+        ps.splice(Number(el.dataset.presetDel), 1);
+        localStorage.setItem('lri_filter_presets_v1', JSON.stringify(ps));
+        render();
+      } catch (_) {}
+    }));
     root.querySelectorAll('[data-event]').forEach(el => el.addEventListener('click', () => {
       const fromFlowOrRca = el.classList.contains('lri-flow-step') || el.classList.contains('lri-rca-step') || !!el.closest('.lri-lifecycle');
       selectEvent(el.dataset.event, fromFlowOrRca);

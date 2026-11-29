@@ -1153,8 +1153,15 @@ function extractVariables(text) {
 function detectModule(text) {
   const scores = {};
   for (const [mod, kws] of Object.entries(MODULE_KB)) {
-    scores[mod] = kws.filter(kw => text.includes(kw)).length;
+    scores[mod] = kws.filter(kw => {
+      if (mod === 'Database Layer' && (kw === 'Connection' || kw === 'SQL' || kw === 'SELECT' || kw === 'INSERT' || kw === 'UPDATE' || kw === 'DELETE')) {
+        return new RegExp(`\\b${kw}\\b`).test(text);
+      }
+      return text.includes(kw);
+    }).length;
   }
+  if (/ORA-\d{5}|SQLException/i.test(text)) scores['Database Layer'] = (scores['Database Layer'] || 0) + 4;
+  if (/callWebService|invokeWebService|Response Code/i.test(text)) scores['API Layer'] = (scores['API Layer'] || 0) + 3;
   const best = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
   return best && best[1] > 0 ? best[0] : 'General';
 }
@@ -2991,7 +2998,8 @@ function renderApiDetails(api) {
   panel.innerHTML = `
     <div class="api-details-header">
       <span class="api-details-header-title">${escHtml(api.name)}</span>
-      <div style="display:flex;align-items:center;gap:8px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button id="replay-api-btn" type="button" style="background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);color:#10B981;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;" data-tooltip="Replay this request via logradar-server.js">Replay</button>
         <button id="copy-curl-btn" type="button" style="background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.35);color:#60A5FA;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;">Copy as cURL</button>
         <span class="api-badge ${badgeClass}" style="font-size:12px; padding:3px 10px;">${badgeText}</span>
       </div>
@@ -3088,6 +3096,10 @@ function renderApiDetails(api) {
         ${respPayloadHtml}
       </div>
 
+      <!-- Same-API Schema / Response Drift & Live Replay Output -->
+      <div id="api-drift-container" style="margin-top:12px;"></div>
+      <div id="api-replay-container" style="margin-top:12px;"></div>
+
       <!-- Brain Investigation Section -->
       <div id="api-brain-investigation-container" style="margin-top:16px;"></div>
 
@@ -3112,6 +3124,49 @@ function renderApiDetails(api) {
         setTimeout(() => { copyCurlBtn.textContent = 'Copy as cURL'; }, 1600);
       } catch (_) {}
     });
+  }
+
+  // ── Replay API handler ───────────────────────────────────────────────────
+  const replayBtn = document.getElementById('replay-api-btn');
+  if (replayBtn) {
+    replayBtn.addEventListener('click', async () => {
+      const targetUrl = api.endpoint || '';
+      const out = document.getElementById('api-replay-container');
+      if (!/^https?:\/\//i.test(targetUrl)) {
+        if (out) out.innerHTML = `<div class="lri-diff-banner">Replay requires a full http(s) URL (found: <code>${escHtml(targetUrl || 'none')}</code>).</div>`;
+        return;
+      }
+      replayBtn.textContent = 'Replaying…';
+      try {
+        const res = await fetch('/api/replay', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: targetUrl, method: api.method || 'GET', headers: api.headers || {}, body: api.request && api.request !== 'NOT LOGGED' ? api.request : undefined })
+        });
+        const data = await res.json();
+        if (out) {
+          out.innerHTML = data.ok
+            ? `<div class="api-payload-box"><div class="api-payload-title">Live Replay Result · HTTP ${escHtml(data.status)} · ${escHtml(data.ms)}ms</div><pre class="api-payload-body">${escHtml(redactPII(data.body || '(empty)'))}</pre></div>`
+            : `<div class="lri-diff-banner">Replay failed (${escHtml(data.ms)}ms): ${escHtml(data.error)}</div>`;
+        }
+      } catch (err) {
+        if (out) out.innerHTML = `<div class="lri-diff-banner">Replay requires local server (<code>node logradar-server.js</code>).</div>`;
+      }
+      replayBtn.textContent = 'Replay';
+    });
+  }
+
+  // ── Same-API Schema / Response Drift Detector ────────────────────────────
+  const driftBox = document.getElementById('api-drift-container');
+  const allSame = (STATE.analysis?.apis || []).filter(a => a.name === api.name && a !== api);
+  if (driftBox && allSame.length) {
+    const other = allSame.find(a => a.status !== api.status || a.recordCount !== api.recordCount) || allSame[0];
+    const getKeys = r => { try { const o = JSON.parse(r); return Array.isArray(o) ? ['[array]'] : Object.keys(o || {}); } catch (_) { return []; } };
+    const kCurr = new Set(getKeys(api.response)), kOther = new Set(getKeys(other.response));
+    const missing = [...kOther].filter(k => !kCurr.has(k));
+    if (other.status !== api.status || other.recordCount !== api.recordCount || missing.length) {
+      driftBox.innerHTML = `<div class="lri-diff-banner"><b>Response Drift vs Another Call to ${escHtml(api.name)}</b><span>Status: ${escHtml(other.status)} → ${escHtml(api.status)} · Records: ${escHtml(other.recordCount)} → ${escHtml(api.recordCount)}${missing.length ? ` · Missing keys: ${missing.map(escHtml).join(', ')}` : ''}</span></div>`;
+    }
   }
 
   // ── Inject Brain Investigation Report ────────────────────────────────────
@@ -4924,10 +4979,25 @@ ${recsList ? `<strong>Recommendations:</strong><pre style="background:#0F172A;co
   }
 
   if (/root cause|why.*fail|what.*cause|what happened/i.test(q)) {
-    const err = a.errors[0] || STATE.parsed.find(r => r.level === 'ERROR' || r.level === 'WARN') || STATE.parsed[0];
-    if (!err) return 'No errors found in the log.';
-    const d = analyzeRow(err, STATE.parsed, a);
-    return `🎯 <strong>Root Cause Analysis Report:</strong><br><pre style="font-family:'Fira Code', monospace; background:#0F172A; color:#E2E8F0; padding:15px; border-radius:8px; overflow-x:auto; font-size:12px; line-height:1.5; white-space:pre-wrap; word-break:break-all;">${escHtml(d.codeExecutionReport)}</pre>`;
+    const err = a.errors[0] || STATE.parsed.find(r => r.level === 'ERROR' || r.level === 'WARN');
+    if (!err && !(a.blankApis && a.blankApis.length)) return 'No errors or failures were found in the loaded log.';
+    const d = err ? analyzeRow(err, STATE.parsed, a) : null;
+    const failedApis = (a.apis || []).filter(x => x.status >= 400);
+    const parts = [];
+    if (d) {
+      parts.push(`<strong>Primary Error Type:</strong> ${escHtml(d.errType || 'Error')} (${escHtml(d.confidence || 0)}% confidence)`);
+      parts.push(`<strong>Why it failed:</strong> ${escHtml(d.rootCause || err.message.slice(0, 240))}`);
+      if (d.scriptName || d.lineNo) parts.push(`<strong>Location:</strong> ${escHtml(d.scriptName || d.module || 'Unknown')}${d.lineNo ? ` (Line ${escHtml(d.lineNo)})` : ''}`);
+    }
+    if (failedApis.length) {
+      parts.push(`<strong>Failing APIs:</strong> ${failedApis.slice(0, 3).map(x => `${escHtml(x.name)} (HTTP ${escHtml(x.status)})`).join(', ')}`);
+    } else if (a.blankApis?.length) {
+      parts.push(`<strong>Blank APIs:</strong> ${a.blankApis.slice(0, 3).map(x => `${escHtml(x.name)} (HTTP 200 empty)`).join(', ')}`);
+    }
+    if (a.groups?.length) {
+      parts.push(`<strong>Top Error Groups:</strong> ${a.groups.slice(0, 3).map(g => `${escHtml(g.key)} ×${g.count}`).join(' · ')}`);
+    }
+    return `<strong>Root Cause Summary</strong><br><br>${parts.join('<br>')}`;
   }
 
   if (/script fail|beandshell|target.*error|line number/i.test(q)) {
@@ -4945,10 +5015,25 @@ ${recsList ? `<strong>Recommendations:</strong><pre style="background:#0F172A;co
   }
 
   if (/sql.*error|ora.*error|database.*error|oracle.*error/i.test(q)) {
-    const err = STATE.parsed.find(r => /SQLException|ORA-/i.test(r.message)) || a.errors[0];
-    if (!err) return 'No SQL or ORA errors detected in this log.';
-    const d = analyzeRow(err, STATE.parsed, a);
-    return `🗃️ <strong>Database Query Error Report:</strong><br><pre style="font-family:'Fira Code', monospace; background:#0F172A; color:#E2E8F0; padding:15px; border-radius:8px; overflow-x:auto; font-size:12px; line-height:1.5; white-space:pre-wrap; word-break:break-all;">${escHtml(d.codeExecutionReport)}</pre>`;
+    const sqlRows = STATE.parsed.filter(r => /SQLException|ORA-\d{5}|SQLSTATE|JDBC|SQL:\s/i.test(r.message));
+    const flowDbFail = (a.flow || []).find(s => s.status === 'error' && /DB|Query|Transaction/i.test(s.label || ''));
+    if (!sqlRows.length && !(a.sqls && a.sqls.length)) {
+      if (a.module === 'Database Layer' || flowDbFail) {
+        const primary = a.errors[0];
+        return `<strong>Database Layer Context (${escHtml(flowDbFail?.label || a.module)})</strong><br><br>No explicit <code>ORA-xxxxx</code> or <code>SQLException</code> code was printed, but Execution Flow flagged <strong>${escHtml(flowDbFail?.label || 'Database Layer')}</strong> based on DB/connection keywords.${primary ? `<pre style="background:#0F172A;color:#E2E8F0;padding:10px;border-radius:6px;font-size:11.5px;margin-top:8px;white-space:pre-wrap;">${escHtml(redactPII(primary.message.slice(0, 320)))}</pre>` : ''}`;
+      }
+      return 'No SQL or ORA database errors were detected in this log.';
+    }
+    const items = [];
+    if (a.sqls && a.sqls.length) {
+      a.sqls.slice(0, 5).forEach(s => {
+        const kb = ORA_KB[s.code];
+        items.push(`• <strong>${s.code === 'JSON_KEY_MISSING' ? 'JSON_KEY_MISSING' : `ORA-${escHtml(s.code)}`}</strong>${kb ? ` — ${escHtml(kb.msg)}` : ''}${s.col ? ` (Column/Key: <code>${escHtml(s.col)}</code>)` : ''}${kb ? `<br>&nbsp;&nbsp;<em>Fix:</em> ${escHtml(kb.fix)}` : ''}${s.sql ? `<pre style="background:#0F172A;color:#E2E8F0;padding:8px;border-radius:6px;font-size:11px;margin-top:6px;white-space:pre-wrap;">${escHtml(redactPII(s.sql))}</pre>` : ''}`);
+      });
+    } else {
+      sqlRows.slice(0, 4).forEach(r => items.push(`• [${escHtml(r.timestamp || '')}] ${escHtml(redactPII(r.message.slice(0, 260)))}`));
+    }
+    return `<strong>Database / SQL Errors (${items.length}):</strong><br><br>${items.join('<br><br>')}`;
   }
 
   if (/http.*error|api.*error|webservice.*error/i.test(q)) {
@@ -4959,10 +5044,21 @@ ${recsList ? `<strong>Recommendations:</strong><pre style="background:#0F172A;co
   }
 
   if (/fix|solution|how to.*fix|recommend/i.test(q)) {
-    const err = a.errors[0] || STATE.parsed.find(r => r.level === 'ERROR' || r.level === 'WARN') || STATE.parsed[0];
-    if (!err) return 'No errors found to suggest fixes for.';
-    const d = analyzeRow(err, STATE.parsed, a);
-    return `🔧 <strong>Suggested Fix Report:</strong><br><pre style="font-family:'Fira Code', monospace; background:#0F172A; color:#E2E8F0; padding:15px; border-radius:8px; overflow-x:auto; font-size:12px; line-height:1.5; white-space:pre-wrap; word-break:break-all;">${escHtml(d.codeExecutionReport)}</pre>`;
+    const err = a.errors[0] || STATE.parsed.find(r => r.level === 'ERROR' || r.level === 'WARN');
+    const fixes = [];
+    if (err) {
+      const d = analyzeRow(err, STATE.parsed, a);
+      if (d.fixes && d.fixes.length) d.fixes.forEach((f, i) => fixes.push(`${i + 1}. ${escHtml(f)}`));
+      else if (d.rootCause) fixes.push(`1. Address ${escHtml(d.errType || 'error')}: ${escHtml(d.rootCause)}`);
+      if (d.codePatch) {
+        fixes.push(`<pre style="background:#0F172A;color:#86EFAC;padding:10px;border-radius:6px;font-size:11.5px;white-space:pre-wrap;margin-top:8px;">${escHtml(d.codePatch)}</pre>`);
+      }
+    }
+    if (a.blankApis?.length) {
+      a.blankApis.slice(0, 2).forEach(b => fixes.push(`• <strong>${escHtml(b.name)} (Blank Response):</strong> ${escHtml(b.recommendation)}`));
+    }
+    if (!fixes.length) return 'No errors or blank APIs found that require a fix.';
+    return `<strong>Recommended Fixes</strong><br><br>${fixes.join('<br>')}`;
   }
 
   if (/user|who.*affect|affected.*user/i.test(q)) {
@@ -7213,6 +7309,61 @@ document.addEventListener('DOMContentLoaded', () => {
       tipEl.classList.remove('is-visible');
     }
   });
+
+  // ─── Clear Screen JSON Button ────────────────────────────────────────────
+  const clearScrBtn = document.getElementById('clear-screen-btn');
+  const syncClearBtn = () => { if (clearScrBtn) clearScrBtn.style.display = STATE.screenDefinition ? 'inline-block' : 'none'; };
+  setTimeout(syncClearBtn, 600);
+  if (clearScrBtn) {
+    clearScrBtn.addEventListener('click', () => {
+      STATE.screenDefinition = null;
+      STATE.currentScreenFile = null;
+      const el = document.getElementById('sidebar-screen-name');
+      if (el) el.textContent = 'No Code loaded';
+      syncClearBtn();
+      if (typeof renderScreenDebugger === 'function') renderScreenDebugger();
+    });
+  }
+
+  // ─── Command Palette (Ctrl+K / Cmd+K) ────────────────────────────────────
+  const cmdOverlay = document.createElement('div');
+  cmdOverlay.id = 'lri-cmd-overlay';
+  cmdOverlay.innerHTML = `<div class="lri-cmd-box"><input id="lri-cmd-input" placeholder="Type a command, view, or shortcut… (Esc to close)" /><div id="lri-cmd-list"></div></div>`;
+  document.body.appendChild(cmdOverlay);
+  const commands = [
+    { label: 'Go to Dashboard', run: () => switchView('dashboard') },
+    { label: 'Go to Root Cause Analysis', run: () => switchView('analyzer') },
+    { label: 'Go to Timeline', run: () => switchView('timeline') },
+    { label: 'Go to Execution Flow', run: () => switchView('flow') },
+    { label: 'Go to API Tracker', run: () => switchView('api') },
+    { label: 'Go to Screen Debugger', run: () => switchView('debugger') },
+    { label: 'Go to Investigation Graph', run: () => switchView('graph') },
+    { label: 'Go to Ask AI', run: () => switchView('askai') },
+    { label: 'Toggle Dark / Light Theme', run: () => document.getElementById('theme-toggle')?.click() },
+    { label: 'Toggle Privacy Mode', run: () => document.getElementById('privacy-toggle')?.click() },
+    { label: 'Jump to Next Error', run: () => document.getElementById('lri-next-err-btn')?.click() },
+    { label: 'Clear Loaded Screen JSON', run: () => clearScrBtn?.click() },
+  ];
+  const renderCmds = q => {
+    const list = cmdOverlay.querySelector('#lri-cmd-list');
+    const items = commands.filter(c => !q || c.label.toLowerCase().includes(q.toLowerCase()));
+    list.innerHTML = items.map((c, i) => `<button type="button" class="lri-cmd-item" data-cmd="${i}">${escHtml(c.label)}</button>`).join('') || '<div class="lri-muted" style="padding:12px;">No matching command</div>';
+    list.querySelectorAll('[data-cmd]').forEach((btn, idx) => btn.addEventListener('click', () => { items[idx].run(); cmdOverlay.classList.remove('is-open'); }));
+  };
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      cmdOverlay.classList.toggle('is-open');
+      if (cmdOverlay.classList.contains('is-open')) {
+        const inp = cmdOverlay.querySelector('#lri-cmd-input');
+        inp.value = ''; renderCmds(''); inp.focus();
+      }
+    } else if (e.key === 'Escape' && cmdOverlay.classList.contains('is-open')) {
+      cmdOverlay.classList.remove('is-open');
+    }
+  });
+  cmdOverlay.addEventListener('click', e => { if (e.target === cmdOverlay) cmdOverlay.classList.remove('is-open'); });
+  cmdOverlay.querySelector('#lri-cmd-input').addEventListener('input', e => renderCmds(e.target.value));
 
   // Initialize empty state for API Tracker
   renderApiTracker(null);

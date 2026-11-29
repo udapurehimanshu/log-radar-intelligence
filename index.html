@@ -110,7 +110,10 @@
         Upload Screen / Code
       </button>
       <input type="file" id="screen-input" style="display:none">
-      <div class="sidebar-file-name" id="sidebar-screen-name">No Code loaded</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+        <div class="sidebar-file-name" id="sidebar-screen-name" style="margin-top:8px;">No Code loaded</div>
+        <button id="clear-screen-btn" type="button" style="display:none;margin-top:8px;background:transparent;border:0;color:var(--sidebar-muted);font-size:10.5px;cursor:pointer;text-decoration:underline;" data-tooltip="Clear loaded Screen JSON">Clear</button>
+      </div>
     </div>
 
     <!-- Paste -->
