@@ -49,4 +49,28 @@ const flexiFieldSession = context.window.LRI.createSession({
 assert.equal(flexiFieldSession.records.fields[0].name, 'TEXT_ITEM');
 assert.ok(flexiFieldSession.records.lifecycleEvents.some((event) => event.type === 'focus'));
 
+const noiseAndScreenSession = context.window.LRI.createSession({
+  filename: 'noise-filter.log',
+  parsed: [
+    { timestamp: '2026-01-01 13:00:00', thread: 'T-9', level: 'TRACE', source: 'FlexiRuntime', message: 'FlexiRuntime.handleInputData:render page FUSION_PUTAWAY, status {"qty":450,"port":500}', index: 1 },
+    { timestamp: '2026-01-01 13:00:01', thread: 'T-9', level: 'TRACE', source: 'UserActionLogger', message: 'WORK_ORDER_WS.runScript:_onResponseReceived~WORK_ORDER_WS:Java = // failed check 404', index: 2 },
+    { timestamp: '2026-01-01 13:00:02', thread: 'T-9', level: 'ERROR', source: 'DB', message: 'ORA-00904: invalid identifier', index: 3 },
+  ],
+  analysis: {},
+});
+assert.equal(noiseAndScreenSession.records.screens[0].name, 'FUSION_PUTAWAY');
+assert.equal(noiseAndScreenSession.records.incidents.length, 1);
+assert.equal(noiseAndScreenSession.records.incidents[0].issueType, 'Database');
+assert.ok(noiseAndScreenSession.records.threads.includes('T-9'));
+
+const hangSession = context.window.LRI.createSession({
+  filename: 'silent-hang.log',
+  parsed: [
+    { timestamp: '2026-01-01 14:00:00', thread: 'T-HANG', level: 'INFO', source: 'API', message: 'WORK_ORDER_WS.callWebService() started', index: 1 },
+  ],
+  analysis: {},
+});
+assert.equal(hangSession.records.unreturnedApis.length, 1);
+assert.equal(hangSession.records.unreturnedApis[0].name, 'WORK_ORDER_WS');
+
 console.log('foundation.test.js: passed');

@@ -92,7 +92,7 @@
 
     <!-- Upload -->
     <div class="sidebar-upload">
-      <button class="upload-btn-sidebar" id="upload-btn">
+      <button class="upload-btn-sidebar" id="upload-btn" data-tooltip="Upload a .log, .txt, .json, or .zip log file for investigation">
         <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
         </svg>
@@ -101,7 +101,7 @@
       <input type="file" id="file-input" style="display:none" accept=".log,.txt,.json,.xml,.csv,.zip">
       <div class="sidebar-file-name" id="sidebar-file-name">No file loaded</div>
 
-      <button class="upload-btn-sidebar" id="upload-screen-btn" style="margin-top: 10px; background: rgba(59, 130, 246, 0.06); border-color: rgba(59, 130, 246, 0.2); color: #60A5FA;">
+      <button class="upload-btn-sidebar" id="upload-screen-btn" data-tooltip="Upload Screen JSON or script code to correlate fields and handlers with logs" style="margin-top: 10px; background: rgba(59, 130, 246, 0.06); border-color: rgba(59, 130, 246, 0.2); color: #60A5FA;">
         <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
           <line x1="8" y1="21" x2="16" y2="21" />
@@ -123,7 +123,7 @@
     <nav class="sidebar-nav">
       <div class="sidebar-nav-section">Analysis Views</div>
 
-      <button class="nav-item active" data-view="dashboard" id="nav-dashboard">
+      <button class="nav-item active" data-view="dashboard" id="nav-dashboard" data-tooltip="Overview bento, telemetry analysis, field lifecycle, and inline Ask AI">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <rect x="3" y="3" width="7" height="7" />
           <rect x="14" y="3" width="7" height="7" />
@@ -134,7 +134,7 @@
         <span class="nav-badge" id="nav-badge-errors" style="display:none">0</span>
       </button>
 
-      <button class="nav-item" data-view="analyzer" id="nav-analyzer">
+      <button class="nav-item" data-view="analyzer" id="nav-analyzer" data-tooltip="Filterable log table with line-by-line Root Cause Analysis inspector">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <circle cx="11" cy="11" r="8" />
           <line x1="21" y1="21" x2="16.65" y2="16.65" />
@@ -142,7 +142,7 @@
         Root Cause Analysis
       </button>
 
-      <button class="nav-item" data-view="timeline" id="nav-timeline">
+      <button class="nav-item" data-view="timeline" id="nav-timeline" data-tooltip="Chronological trace of every parsed event to follow execution order">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <line x1="12" y1="2" x2="12" y2="6" />
           <line x1="12" y1="18" x2="12" y2="22" />
@@ -156,14 +156,14 @@
         Timeline
       </button>
 
-      <button class="nav-item" data-view="flow" id="nav-flow">
+      <button class="nav-item" data-view="flow" id="nav-flow" data-tooltip="Step-by-step transaction flow showing exactly where execution broke">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
         </svg>
         Execution Flow
       </button>
 
-      <button class="nav-item" data-view="api" id="nav-api">
+      <button class="nav-item" data-view="api" id="nav-api" data-tooltip="Inspect API endpoints, HTTP codes, latencies, payloads, and Copy as cURL">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <rect x="2" y="2" width="20" height="8" rx="2" ry="2"/>
           <rect x="2" y="14" width="20" height="8" rx="2" ry="2"/>
@@ -173,7 +173,7 @@
         API Tracker
       </button>
 
-      <button class="nav-item" data-view="debugger" id="nav-debugger">
+      <button class="nav-item" data-view="debugger" id="nav-debugger" data-tooltip="Correlate uploaded Screen JSON fields and scripts with runtime log events">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
           <line x1="8" y1="21" x2="16" y2="21" />
@@ -182,7 +182,7 @@
         Screen Debugger
       </button>
       
-      <button class="nav-item" data-view="graph" id="nav-graph">
+      <button class="nav-item" data-view="graph" id="nav-graph" data-tooltip="Interactive visual node graph of the incident execution path">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <circle cx="18" cy="5" r="3" />
           <circle cx="6" cy="12" r="3" />
@@ -193,7 +193,7 @@
         Investigation Graph
       </button>
  
-      <button class="nav-item" data-view="askai" id="nav-askai">
+      <button class="nav-item" data-view="askai" id="nav-askai" data-tooltip="Chat with your loaded log and Screen JSON to find API responses and fixes">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
@@ -256,20 +256,20 @@
         <span id="log-type-badge" class="log-type-badge" style="display:none; margin-left: 8px;"></span>
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
-        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch color theme" title="Switch color theme">Dark</button>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch color theme" data-tooltip="Switch between Light and Dark mode across all modules">Dark</button>
         <!-- Brain Mode Indicator -->
-        <div id="brain-mode-badge" style="display:flex;align-items:center;gap:5px;background:rgba(139,92,246,0.12);border:1px solid rgba(139,92,246,0.3);border-radius:20px;padding:4px 10px;font-size:11px;font-weight:700;color:#A78BFA;letter-spacing:0.5px;">
-          🧠 Brain Active
+        <div id="brain-mode-badge" class="brain-mode-pill" data-tooltip="Deterministic root-cause & API pattern engine is active">
+          <span class="status-dot-live" aria-hidden="true"></span>Brain Active
         </div>
         <!-- Privacy Mode Toggle -->
-        <button class="privacy-toggle" id="privacy-toggle" title="Toggle Privacy Mode — mask sensitive data">
+        <button class="privacy-toggle" id="privacy-toggle" data-tooltip="Mask emails, tokens, IPs, and credentials across all panels">
           <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
             <path d="M7 11V7a5 5 0 0 1 10 0v4" />
           </svg>
           Privacy Mode
         </button>
-        <div class="health-badge good" id="health-badge">
+        <div class="health-badge good" id="health-badge" data-tooltip="Overall log health score based on error rate, API failures, and DB errors">
           <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <polyline points="22 11.08 12 22 3 13 7.21 8.79 12 13.5 20.79 5 22 11.08" />
           </svg>
@@ -284,7 +284,7 @@
         <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
         <path d="M7 11V7a5 5 0 0 1 10 0v4" />
       </svg>
-      🔒 Privacy Mode Active — Sensitive data is masked in all output panels
+      Privacy Mode active — sensitive values are masked across all panels
     </div>
 
     <!-- Views -->
@@ -299,6 +299,8 @@
 
         <div id="lri-workspace" aria-live="polite"></div>
 
+        <!-- Legacy Dashboard Sections (hidden by default; kept for DOM compatibility) -->
+        <div id="legacy-dashboard-sections" style="display:none;">
         <!-- Executive Summary Banner -->
         <div id="exec-summary-banner" style="display:none; margin-bottom:18px;">
           <div style="background:#1F2937; border-radius:10px; padding:18px 22px; color:#F9FAFB;">
@@ -601,8 +603,8 @@
         </div>
 
         <!-- Integration & API Metrics Dashboard Section (V2) -->
-        <div class="dash-grid-title" style="margin: 24px 0 12px 0; font-size:15px; font-weight:700; color:var(--primary); display:flex; align-items:center; gap:8px;">
-          <span>📊</span> Integration & API Performance Dashboard
+        <div class="dash-grid-title" style="margin: 24px 0 12px 0; font-size:14px; font-weight:600; color:var(--text-dark); display:flex; align-items:center; gap:8px;">
+          Integration &amp; API Performance
         </div>
 
         <!-- Top API Stats Row -->
@@ -653,8 +655,8 @@
         <div class="dash-grid" style="margin-bottom:16px;">
           <!-- Slowest APIs -->
           <div class="card" style="margin-bottom:0; min-height: 250px;">
-            <div class="card-title" style="color:#EF4444; font-size:13px; font-weight:700; margin-bottom:12px;">
-              ⚠️ Slowest APIs (Top 10)
+            <div class="card-title" style="color:var(--error-text); font-size:13px; font-weight:600; margin-bottom:12px;">
+              Slowest APIs (Top 10)
             </div>
             <div style="overflow-x:auto;">
               <table class="group-table" style="width:100%; border-collapse:collapse; font-size:12px;">
@@ -675,8 +677,8 @@
 
           <!-- Blank APIs -->
           <div class="card" style="margin-bottom:0; min-height: 250px;">
-            <div class="card-title" style="color:#F59E0B; font-size:13px; font-weight:700; margin-bottom:12px;">
-              🔍 Blank APIs (Top 10)
+            <div class="card-title" style="color:var(--warning-text); font-size:13px; font-weight:600; margin-bottom:12px;">
+              Blank APIs (Top 10)
             </div>
             <div style="overflow-x:auto;">
               <table class="group-table" style="width:100%; border-collapse:collapse; font-size:12px;">
@@ -700,8 +702,8 @@
         <!-- Fastest APIs -->
         <div class="dash-grid" style="grid-template-columns: 1fr; margin-bottom:16px;">
           <div class="card" style="margin-bottom:0;">
-            <div class="card-title" style="color:#10B981; font-size:13px; font-weight:700; margin-bottom:12px;">
-              ⚡ Fastest APIs (Top 10)
+            <div class="card-title" style="color:var(--success-text); font-size:13px; font-weight:600; margin-bottom:12px;">
+              Fastest APIs (Top 10)
             </div>
             <div style="overflow-x:auto;">
               <table class="group-table" style="width:100%; border-collapse:collapse; font-size:12px;">
@@ -724,14 +726,15 @@
         <!-- Bottom Execution Timeline -->
         <div class="dash-grid" style="grid-template-columns: 1fr; margin-bottom:16px;">
           <div class="card" style="margin-bottom:0;">
-            <div class="card-title" style="font-size:13px; font-weight:700; margin-bottom:12px;">
-              🛤️ Execution Flow Timeline
+            <div class="card-title" style="font-size:13px; font-weight:600; margin-bottom:12px;">
+              Execution Flow Timeline
             </div>
             <div id="api-dashboard-timeline" style="display:flex; align-items:center; gap:8px; overflow-x:auto; padding:20px 16px; background:rgba(0,0,0,0.15); border-radius:8px; min-height:80px; scrollbar-width:thin;">
               <div style="width:100%; text-align:center; color:var(--text-muted);">Upload log files to render execution sequence</div>
             </div>
           </div>
         </div>
+        </div><!-- /legacy-dashboard-sections -->
 
       </div><!-- /dashboard -->
 
@@ -877,7 +880,7 @@
               <!-- 3. Script / Code Trace -->
               <div class="rca-card" id="ds-code" style="display:none;">
                 <div class="rca-card-title">Script / Code Execution Trace</div>
-                <div style="font-size:11.5px; font-weight:600; color:#6B7280; margin-bottom:6px;">Script: <span
+                <div style="font-size:11.5px; font-weight:600; color:var(--text-muted); margin-bottom:6px;">Script: <span
                     id="dc-script-name">—</span> — Line <span id="dc-line-no">—</span></div>
                 <div class="code-trace" id="dc-code-trace">—</div>
                 <div style="margin-top:10px; font-size:12px; color:#DC2626; font-weight:500;" id="dc-code-explain">
@@ -901,7 +904,7 @@
                     id="da-time">—</span></div>
                 <div style="margin-top:10px;">
                   <div class="rca-section-title-sub">Status Analysis</div>
-                  <div id="da-http-explain" style="font-size:12px; color:#374151; line-height:1.5;"></div>
+                  <div id="da-http-explain" style="font-size:12px; color:var(--text-normal); line-height:1.5;"></div>
                 </div>
                 <div style="margin-top:10px;" id="da-req-block">
                   <details>
@@ -913,7 +916,7 @@
                   <details open>
                     <summary class="rca-details-summary">Response Body</summary>
                     <div class="code-trace" id="da-response" style="max-height:120px; margin-top:5px;">—</div>
-                    <div style="margin-top:8px; font-size:12px; color:#374151;" id="da-resp-explain"></div>
+                    <div style="margin-top:8px; font-size:12px; color:var(--text-normal);" id="da-resp-explain"></div>
                   </details>
                 </div>
               </div>
@@ -923,7 +926,7 @@
                 <div class="rca-card-title">Database / Query Diagnosis</div>
                 <div class="meta-row"><span class="meta-label">DB Error</span><span class="meta-val"
                     id="dsql-ora">—</span></div>
-                <div style="margin-top:8px; font-size:12.5px; color:#374151; line-height:1.5;" id="dsql-meaning"></div>
+                <div style="margin-top:8px; font-size:12.5px; color:var(--text-normal); line-height:1.5;" id="dsql-meaning"></div>
                 <div style="margin-top:10px;" id="dsql-query-block">
                   <div class="rca-section-title-sub">SQL Query</div>
                   <div class="code-trace" id="dsql-query" style="white-space: pre-wrap;">—</div>
@@ -954,7 +957,7 @@
               <!-- Validation Details -->
               <div class="rca-card" id="ds-validation" style="display:none;">
                 <div class="rca-card-title">Business Validation Failures</div>
-                <div style="font-size:12.5px; color:#374151; line-height:1.6;" id="dval-list"></div>
+                <div style="font-size:12.5px; color:var(--text-normal); line-height:1.6;" id="dval-list"></div>
               </div>
 
               <!-- Variable Tracker -->
@@ -1028,7 +1031,7 @@
         <div class="view-subtitle">Reconstructed business process flow — showing exactly where the transaction broke
         </div>
 
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+        <div class="flow-grid">
           <div class="card">
             <div class="card-title">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -1081,8 +1084,8 @@
               
               <!-- Filter Bar (Scrollable horizontally) -->
               <div class="api-filter-bar" style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.04); scrollbar-width: none; -ms-overflow-style: none;">
-                <button class="filter-pill" data-filter="all">All</button>
-                <button class="filter-pill active" data-filter="with-resp">With Response</button>
+                <button class="filter-pill active" data-filter="all">All</button>
+                <button class="filter-pill" data-filter="with-resp">With Response</button>
                 <button class="filter-pill" data-filter="success">🟢 Success</button>
                 <button class="filter-pill" data-filter="failed">🔴 Failed</button>
                 <button class="filter-pill" data-filter="blank">🟡 Blank</button>
@@ -1215,9 +1218,9 @@
       <div class="view" id="view-graph">
         <div class="view-title">Investigation Flow Graph</div>
         <div class="view-subtitle">Interactive step-by-step execution flow of the incident context</div>
-        <div style="display:flex; gap:20px; height:calc(100vh - 200px); margin-top:16px;">
+        <div class="graph-layout">
           <!-- Graph Canvas -->
-          <div class="card" style="flex:3; display:flex; flex-direction:column; overflow:hidden; margin-bottom:0;">
+          <div class="card graph-canvas-card" style="flex:3; display:flex; flex-direction:column; overflow:hidden; margin-bottom:0;">
             <div class="card-title">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <circle cx="18" cy="5" r="3" />
@@ -1234,9 +1237,9 @@
           </div>
 
           <!-- Node Detail Panel -->
-          <div class="card" style="flex:1.5; display:flex; flex-direction:column; margin-bottom:0; min-width:300px; border-left:1px solid var(--border);">
+          <div class="card graph-detail-card" style="flex:1.5; display:flex; flex-direction:column; margin-bottom:0; border-left:1px solid var(--border);">
             <div class="card-title" style="color:var(--primary);">
-              🕵 Node Details Inspector
+              Node Details Inspector
             </div>
             <div id="graph-node-details" style="flex-grow:1; overflow-y:auto; font-size:13px; color:var(--text-normal); display:flex; flex-direction:column; gap:12px;">
               <div style="text-align:center; padding:40px 20px; color:var(--text-muted);">
@@ -1258,9 +1261,8 @@
           <div class="ai-chat-area">
             <div class="chat-messages" id="chat-messages">
               <div class="chat-msg ai">
-                👋 Hello! I'm your <strong>LogRadar:AI Log Investigator</strong>.<br><br>
-                Upload any log file and ask me anything — errors, API failures, database issues, root causes, or fixes.
-                I work across any framework, language, or platform.<br><br>
+                <strong>LogRadar Investigator</strong><br><br>
+                Upload a log file and ask about errors, API failures, database issues, root causes, or fixes. Works across any framework, language, or platform.<br><br>
                 Try: <em>"Why did the request fail?"</em> or <em>"What are the slow APIs?"</em>
               </div>
             </div>
@@ -1288,31 +1290,23 @@
                 </svg>
                 Quick Questions
               </div>
-              <button class="quick-q-btn" onclick="askQuestion('Why did the request fail?')">❓ Why did the request
-                fail?</button>
-              <button class="quick-q-btn" onclick="askQuestion('What are the slow APIs?')">⏱ What are the slow
-                APIs?</button>
-              <button class="quick-q-btn" onclick="askQuestion('Explain the database error')">🗃️ Explain the database
-                error</button>
-              <button class="quick-q-btn" onclick="askQuestion('What is the root cause?')">🎯 What is the root
-                cause?</button>
-              <button class="quick-q-btn" onclick="askQuestion('Who is the affected user?')">👤 Who is the affected
-                user?</button>
-              <button class="quick-q-btn" onclick="askQuestion('What is the fix?')">🔧 What is the fix?</button>
-              <button class="quick-q-btn" onclick="askQuestion('Show me the executive summary')">📋 Executive
-                Summary</button>
-              <button class="quick-q-btn" onclick="askQuestion('Show blank APIs')">📭 Show Blank APIs (HTTP 200 Empty)</button>
-              <button class="quick-q-btn" onclick="askQuestion('Show warnings')">⚠️ Show Warnings</button>
-              <button class="quick-q-btn" onclick="askQuestion('Show logger analysis')">📊 Logger Gaps & Levels</button>
-              <button class="quick-q-btn" onclick="askQuestion('Show business validations')">💼 Business Validations</button>
-              <button class="quick-q-btn" onclick="askQuestion('Which component failed?')">📦 Which component
-                failed?</button>
-              <button class="quick-q-btn" onclick="askQuestion('What HTTP errors are there?')">🌐 HTTP Errors</button>
-              <button class="quick-q-btn" onclick="askQuestion('Are there any security risks?')">🔐 Security
-                Risks</button>
+              <button class="quick-q-btn" onclick="askQuestion('Why did the request fail?')">Why did the request fail?</button>
+              <button class="quick-q-btn" onclick="askQuestion('What are the slow APIs?')">What are the slow APIs?</button>
+              <button class="quick-q-btn" onclick="askQuestion('Explain the database error')">Explain the database error</button>
+              <button class="quick-q-btn" onclick="askQuestion('What is the root cause?')">What is the root cause?</button>
+              <button class="quick-q-btn" onclick="askQuestion('Who is the affected user?')">Who is the affected user?</button>
+              <button class="quick-q-btn" onclick="askQuestion('What is the fix?')">What is the fix?</button>
+              <button class="quick-q-btn" onclick="askQuestion('Show me the executive summary')">Executive Summary</button>
+              <button class="quick-q-btn" onclick="askQuestion('Show blank APIs')">Show Blank APIs (HTTP 200 Empty)</button>
+              <button class="quick-q-btn" onclick="askQuestion('Show warnings')">Show Warnings</button>
+              <button class="quick-q-btn" onclick="askQuestion('Show logger analysis')">Logger Gaps &amp; Levels</button>
+              <button class="quick-q-btn" onclick="askQuestion('Show business validations')">Business Validations</button>
+              <button class="quick-q-btn" onclick="askQuestion('Which component failed?')">Which component failed?</button>
+              <button class="quick-q-btn" onclick="askQuestion('What HTTP errors are there?')">HTTP Errors</button>
+              <button class="quick-q-btn" onclick="askQuestion('Are there any security risks?')">Security Risks</button>
               <!-- Brain-powered queries -->
-              <button class="quick-q-btn" onclick="askQuestion('Brain investigate APIs')" style="background:rgba(139,92,246,0.12);border-color:rgba(139,92,246,0.3);color:#A78BFA;">🧠 Brain API Analysis</button>
-              <button class="quick-q-btn" onclick="askQuestion('Full brain investigation')" style="background:rgba(139,92,246,0.12);border-color:rgba(139,92,246,0.3);color:#A78BFA;">🧠 Full L3 Investigation</button>
+              <button class="quick-q-btn" onclick="askQuestion('Brain investigate APIs')">Brain API Analysis</button>
+              <button class="quick-q-btn" onclick="askQuestion('Full brain investigation')">Full L3 Investigation</button>
             </div>
           </div>
 
@@ -1359,7 +1353,7 @@
           <option value="vscode">VS Code</option>
           <option value="wordpad">WordPad</option>
         </select>
-        <button id="open-in-editor-btn" onclick="openScriptInEditor()" style="background:linear-gradient(135deg,#6366F1,#8B5CF6); color:white; border:none; padding:6px 14px; border-radius:6px; cursor:pointer; font-weight:600; font-size:12px; white-space:nowrap; transition:opacity .2s;">🚀 Open</button>
+        <button id="open-in-editor-btn" onclick="openScriptInEditor()" style="background:var(--primary); color:white; border:none; padding:6px 14px; border-radius:6px; cursor:pointer; font-weight:600; font-size:12px; white-space:nowrap; transition:background .15s;">Open</button>
         <span id="open-editor-status" style="color:#10B981; font-size:11px; display:none;"></span>
         <span style="color:#475569; font-size:10px; margin-left:auto; white-space:nowrap;">(Local server must be running)</span>
       </div>

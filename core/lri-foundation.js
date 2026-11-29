@@ -5,20 +5,22 @@
   const FIELD_KEYS = ['field', 'fieldName', 'component', 'componentName', 'input', 'inputName'];
   const EVENT_RULES = [
     ['load', /field.{0,24}(loaded|initiali[sz]ed|created)|initiali[sz](?:e|ing).{0,20}field/i],
-    ['focus', /onfocus|field.{0,20}focused|focus(?:ed|ing)?s+(?:ons+)?field/i],
-    ['blur', /onblur|onexit|field.{0,20}(?:blurred|exited)|(?:blur|exit)(?:ed|ing)?s+(?:froms+)?field/i],
+    ['focus', /onfocus|field.{0,20}focused|focus(?:ed|ing)?\s+(?:on\s+)?field/i],
+    ['blur', /onblur|onexit|field.{0,20}(?:blurred|exited)|(?:blur|exit)(?:ed|ing)?\s+(?:from\s+)?field/i],
     ['change', /onchange|value.{0,20}changed|field.{0,20}changed/i],
-    ['input', /inputdata|oninput|value.{0,20}(?:entered|scanned)|(?:entered|scanned)s+(?:value|input)/i],
-    ['select', /onselect|selecteds+(?:value|option)|selections+(?:changed|made)/i],
-    ['validation', /validat(?:e|ion|ing)|mandatorys+field|invalids+(?:field|value|input)/i],
-    ['submit', /onsubmit|submit(?:ted|ting)?s+(?:form|screen|transaction)?/i],
-    ['api_trigger', /invokeWebService|callWebService|initiatings+api|executings+api|https+request/i],
-    ['response', /responses+(?:code|received|body)|http\s+\d{3}|response_json/i],
+    ['input', /inputdata|oninput|value.{0,20}(?:entered|scanned)|(?:entered|scanned)\s+(?:value|input)/i],
+    ['select', /onselect|selected\s+(?:value|option)|selection\s+(?:changed|made)/i],
+    ['validation', /validat(?:e|ion|ing)|mandatory\s+field|invalid\s+(?:field|value|input)/i],
+    ['submit', /onsubmit|submit(?:ted|ting)?\s+(?:form|screen|transaction)?/i],
+    ['api_trigger', /invokeWebService|callWebService|initiating\s+api|executing\s+api|http\s+request/i],
+    ['response', /response\s+(?:code|received|body)|_onResponseReceived|http\s+\d{3}|response_json/i],
   ];
   function id(kind, value, index) { return `${kind}:${String(value || 'unknown').toLowerCase().replace(/[^a-z0-9]+/g, '-')}:${index}`; }
   function extractScreenEvidence(raw) {
     const explicit = raw.match(/(?:screen|page)\s*[:=]\s*([\w./-]+)/i);
     if (explicit) return { name: explicit[1], provenance: PROVENANCE.SOURCE };
+    const renderPage = raw.match(/render\s+page\s+([A-Z][A-Z0-9_]{2,})/i);
+    if (renderPage) return { name: renderPage[1], provenance: PROVENANCE.SOURCE };
     const pageEntered = raw.match(/_onPageEntered~([A-Z][A-Z0-9_]{2,})/);
     if (pageEntered) return { name: pageEntered[1], provenance: PROVENANCE.SOURCE };
     // Only page-entering scripts establish a screen context. Other runScript
@@ -27,11 +29,27 @@
     if (flexiScript) return { name: flexiScript[1], provenance: PROVENANCE.SOURCE };
     return null;
   }
+  function classifyIncident(severity, raw) {
+    const isErrLevel = /^(?:ERROR|FATAL)$/i.test(severity);
+    const isScriptDump = /\.runScript:/.test(raw) && /^(?:TRACE|DEBUG)$/i.test(severity);
+    const hasException = /\b(?:[A-Za-z0-9_]*(?:Exception|Error)|TargetError|EvalError)\b/.test(raw) && !isScriptDump;
+    const hasOra = /\bORA-\d{5}\b/i.test(raw);
+    const hasHttpErr = /(?:HTTP(?:\/\d\.\d)?\s+|(?:http\s+)?status(?:\s*code)?\s*[:=]\s*|response\s*code\s*[:=]\s*)(?:4\d\d|5\d\d)\b/i.test(raw);
+    const hasNetworkErr = /\b(?:Connection refused|Read timed out|Connection timed out|ETIMEDOUT|ECONNREFUSED|UnknownHostException)\b/i.test(raw);
+    const hasFailureWord = !isScriptDump && /\b(?:failed|failure|unauthorized|forbidden|access denied)\b/i.test(raw);
+    if (!isErrLevel && !hasException && !hasOra && !hasHttpErr && !hasNetworkErr && !hasFailureWord) return null;
+    if (hasOra || /SQLException|SQLSTATE/i.test(raw)) return 'Database';
+    if (hasHttpErr) return 'HTTP/API';
+    if (hasNetworkErr) return 'Timeout/Network';
+    if (hasException) return 'Script/Runtime';
+    if (/\b(?:unauthorized|forbidden|access denied|401|403|invalid|mandatory|required)\b/i.test(raw)) return 'Validation/Auth';
+    return 'Application Error';
+  }
   function createSession(input) {
     const parsed = Array.isArray(input.parsed) ? input.parsed : [], analysis = input.analysis || {};
     const sourceId = id('source', input.filename, 0);
-    const session = { id: id('session', input.filename, Date.now()), source: { id: sourceId, filename: input.filename || 'pasted log', kind: 'log' }, rawLines: input.rawLines || [], records: { screens: [], fields: [], lifecycleEvents: [], apiCalls: [], loggerEvents: [], statusMessages: [], incidents: [], evidence: [], unmappedEvents: [] }, relationships: [] };
-    const fieldMap = new Map(), screenMap = new Map(), txMap = new Map(), threadScreens = new Map();
+    const session = { id: id('session', input.filename, Date.now()), source: { id: sourceId, filename: input.filename || 'pasted log', kind: 'log' }, rawLines: input.rawLines || [], records: { screens: [], fields: [], lifecycleEvents: [], apiCalls: [], loggerEvents: [], statusMessages: [], incidents: [], evidence: [], unmappedEvents: [], unreturnedApis: [], threads: [] }, relationships: [] };
+    const fieldMap = new Map(), screenMap = new Map(), txMap = new Map(), threadScreens = new Map(), pendingThreadApis = new Map(), threadSet = new Set();
     const getField = (name, screenName, line) => {
       const key = `${screenName || ''}::${name}`;
       if (!fieldMap.has(key)) { const field = { id: id('field', key, fieldMap.size), name, identifier: name, screenId: screenName ? (screenMap.get(screenName)?.id || null) : null }; fieldMap.set(key, field); session.records.fields.push(field); }
@@ -41,6 +59,7 @@
       const message = String(row.message || ''), raw = (row.rawLines || [message]).join('\n');
       const directScreen = extractScreenEvidence(raw);
       const thread = row.thread || null;
+      if (thread) threadSet.add(thread);
       if (directScreen && thread) threadScreens.set(thread, directScreen.name);
       const screenName = directScreen?.name || (thread ? threadScreens.get(thread) || null : null);
       const screenProvenance = directScreen?.provenance || (screenName ? PROVENANCE.CONTEXT : null);
@@ -69,9 +88,18 @@
         if (field) { session.records.lifecycleEvents.push(event); session.relationships.push({ from: field.id, to: event.id, provenance: event.provenance }); }
         else session.records.unmappedEvents.push({ ...event, reason: 'Lifecycle evidence found, but no field identifier/name was present.' });
       }
+      if (eventRule && thread) {
+        if (eventRule[0] === 'api_trigger') {
+          const svcM = raw.match(/\b([A-Z][A-Z0-9_]{2,})\.(?:callWebService|invokeWebService)|callWebService:name:(\S+)/i);
+          pendingThreadApis.set(thread, { name: svcM?.[1] || svcM?.[2] || row.source || 'API', thread, loggerEventId: logger.id, timestamp: logger.timestamp, sourceLine: logger.sourceLine });
+        } else if (eventRule[0] === 'response') {
+          pendingThreadApis.delete(thread);
+        }
+      }
       if (isStatus) session.records.statusMessages.push({ id: id('status', logger.id, index), text: message, timestamp: logger.timestamp, fieldId: field?.id || null, screenId: screenMap.get(screenName)?.id || null, loggerEventId: logger.id, rawLines: logger.rawLines });
-      if (/ERROR|FATAL|Exception|ORA-\d{5}|\b(?:4\d\d|5\d\d)\b|\bfailed\b/i.test(`${severity} ${raw}`)) session.records.incidents.push({ id: id('incident', logger.id, index), summary: message, severity, fieldId: field?.id || null, loggerEventId: logger.id, transactionId: logger.transactionId, rawLines: logger.rawLines });
-      if (!field && !eventRule && (isStatus || isApi || /ERROR|FATAL|Exception|ORA-\d{5}/i.test(`${severity} ${raw}`))) session.records.unmappedEvents.push({ id: id('unmapped', logger.id, index), loggerEventId: logger.id, timestamp: logger.timestamp, type: isApi ? 'api' : isStatus ? 'status' : 'error', reason: 'No explicit field reference found.', rawLines: logger.rawLines });
+      const issueType = classifyIncident(severity, raw);
+      if (issueType) session.records.incidents.push({ id: id('incident', logger.id, index), summary: message, severity, issueType, fieldId: field?.id || null, loggerEventId: logger.id, transactionId: logger.transactionId, rawLines: logger.rawLines });
+      if (!field && !eventRule && (isStatus || isApi || issueType)) session.records.unmappedEvents.push({ id: id('unmapped', logger.id, index), loggerEventId: logger.id, timestamp: logger.timestamp, type: isApi ? 'api' : isStatus ? 'status' : 'error', reason: 'No explicit field reference found.', rawLines: logger.rawLines });
     });
     (analysis.apis || []).forEach((api, index) => {
       const apiRecord = { id: id('api', api.endpoint || api.name, index), name: api.name || 'Unnamed API', endpoint: api.endpoint || null, method: api.method || null, status: api.status ?? null, durationMs: api.ms ?? null, correlationId: api.correlationId || null, request: api.request || null, response: api.response || null, headers: api.headers || {}, health: api.health || null };
@@ -79,6 +107,8 @@
       if (explicit?.length) { apiRecord.relatedEventIds = explicit.map(e => e.id); explicit.forEach(e => session.relationships.push({ from: e.id, to: apiRecord.id, provenance: PROVENANCE.DIRECT })); }
       session.records.apiCalls.push(apiRecord);
     });
+    session.records.unreturnedApis = Array.from(pendingThreadApis.values());
+    session.records.threads = Array.from(threadSet);
     return session;
   }
   const store = { session: null, filters: {}, setSession(s) { this.session = s; return s; }, setFilters(s) { this.filters = { ...this.filters, ...s }; return this.filters; }, clearFilters() { this.filters = {}; return this.filters; } };

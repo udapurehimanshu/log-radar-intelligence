@@ -292,9 +292,9 @@ async function parseLog(text) {
   // ── Assign IDs + mark exceptions ─────────────────────────────────────────
   joined.forEach((e, idx) => {
     e.id = idx;
-    e.isException = /Exception|Error:|FATAL|ORA-\d{5}|TargetError/i.test(e.message)
-                 || /Response Code\s*[=:]\s*(4\d{2}|5\d{2})/i.test(e.message);
-    if (/Response Code\s*[=:]\s*(4\d{2}|5\d{2})/i.test(e.message)) {
+    e.isException = /Exception|Error:|FATAL|ORA-\d{5}|TargetError|EvalError|OutOfMemoryError|StackOverflowError|Connection refused|Read timed out/i.test(e.message)
+                 || /(?:Response Code|HTTP Status|HTTP\/\d\.\d)\s*[=:]?\s*(4\d{2}|5\d{2})\b/i.test(e.message);
+    if (/(?:Response Code|HTTP Status|status code)\s*[=:]?\s*(4\d{2}|5\d{2})\b/i.test(e.message)) {
       e.level = 'ERROR';
     }
   });
@@ -1194,15 +1194,19 @@ function groupErrors(parsed) {
 
 function extractUsers(text) {
   const users = new Set();
-  const pat = /User:\s*([A-Z0-9_]+)/gi;
+  const pat = /User:\s*([A-Z0-9_@.-]+)/gi;
   let m;
   while ((m = pat.exec(text)) !== null) users.add(m[1]);
+  const threadEmailPat = /\[([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\(\d+\)/g;
+  while ((m = threadEmailPat.exec(text)) !== null) users.add(m[1]);
   return [...users];
 }
 
 function extractScreen(text) {
   const explicit = text.match(/(?:Screen|Page):\s*([A-Z0-9_./-]+)/i);
   if (explicit) return explicit[1];
+  const renderPage = text.match(/render\s+page\s+([A-Z][A-Z0-9_]{2,})/i);
+  if (renderPage) return renderPage[1];
   const entered = text.match(/_onPageEntered~([A-Z][A-Z0-9_]{2,})/);
   if (entered) return entered[1];
   const flexi = text.match(/\b([A-Z][A-Z0-9_]{2,})\.runScript:/);
@@ -2535,20 +2539,11 @@ window.selectRelatedApi = (idx) => {
 
 function renderApiTracker(apis) {
   const container = document.getElementById('api-list-container');
-  if (!apis || !apis.length) {
-    container.innerHTML = '<div class="no-data-state"><p>No API calls detected in log</p></div>';
-    document.getElementById('api-details-panel').innerHTML = `
-      <div class="api-details-empty">
-        <svg width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-        </svg>
-        <h3>No API Selected</h3>
-        <p>Select an API call from the list to view its details, request headers, and response payload.</p>
-      </div>`;
-    return;
-  }
+  const sourceApis = (Array.isArray(apis) && apis.length)
+    ? apis
+    : (STATE.analysis && Array.isArray(STATE.analysis.apis) ? STATE.analysis.apis : []);
 
-  // ── Setup API Tabs ─────────────────────────────────────────────────────────
+  // ── Setup API Tabs (always wired, even when list is empty) ────────────────
   const tabs = document.querySelectorAll('.api-tab-btn');
   tabs.forEach(tab => {
     tab.onclick = () => {
@@ -2572,15 +2567,42 @@ function renderApiTracker(apis) {
     };
   });
 
+  // ── Unified Search, Sort, Filter Controller ──────────────────────────────
+  STATE.apiTrackerFilter = STATE.apiTrackerFilter || 'all';
+  STATE.apiTrackerSort = STATE.apiTrackerSort || 'time-desc';
+
+  const pills = document.querySelectorAll('.filter-pill');
+  pills.forEach(p => p.classList.toggle('active', p.dataset.filter === STATE.apiTrackerFilter));
+
+  if (!sourceApis.length) {
+    container.innerHTML = '<div class="no-data-state"><p>No API calls detected in log</p></div>';
+    document.getElementById('api-details-panel').innerHTML = `
+      <div class="api-details-empty">
+        <svg width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+        </svg>
+        <h3>No API Selected</h3>
+        <p>Select an API call from the list to view its details, request headers, and response payload.</p>
+      </div>`;
+    pills.forEach(pill => {
+      pill.onclick = () => {
+        pills.forEach(p => p.classList.remove('active'));
+        pill.classList.add('active');
+        STATE.apiTrackerFilter = pill.dataset.filter;
+      };
+    });
+    return;
+  }
+
   // ── Render Card List ───────────────────────────────────────────────────────
   const renderList = (filteredApis) => {
     if (!filteredApis.length) {
-      container.innerHTML = '<div class="no-data-state"><p>No matching API calls found</p></div>';
+      container.innerHTML = '<div class="no-data-state"><p>No matching API calls found for this filter</p></div>';
       return;
     }
 
     container.innerHTML = filteredApis.map((api) => {
-      const origIdx = STATE.analysis.apis.indexOf(api);
+      const origIdx = sourceApis.indexOf(api);
       
       let badgeClass = 'http-unknown';
       let badgeText = '⚫ HTTP Unknown';
@@ -2618,17 +2640,13 @@ function renderApiTracker(apis) {
         container.querySelectorAll('.api-card').forEach(c => c.classList.remove('selected'));
         card.classList.add('selected');
         const idx = parseInt(card.dataset.idx);
-        renderApiDetails(STATE.analysis.apis[idx]);
+        renderApiDetails(sourceApis[idx]);
       });
     });
   };
 
-  // ── Unified Search, Sort, Filter Controller ──────────────────────────────
-  STATE.apiTrackerFilter = STATE.apiTrackerFilter || 'with-resp';
-  STATE.apiTrackerSort = STATE.apiTrackerSort || 'time-desc';
-
   const updateList = () => {
-     let filtered = apis.slice();
+     let filtered = sourceApis.slice();
 
      // 1. Filter
      const filterVal = STATE.apiTrackerFilter;
@@ -2637,13 +2655,13 @@ function renderApiTracker(apis) {
      } else if (filterVal === 'no-resp') {
         filtered = filtered.filter(a => !a.response || a.response === 'NOT LOGGED' || a.response === 'N/A');
      } else if (filterVal === 'success') {
-        filtered = filtered.filter(a => a.health === 'Success');
+        filtered = filtered.filter(a => a.health === 'Success' || (Number(a.status) >= 200 && Number(a.status) < 300 && a.health !== 'Failed' && a.health !== 'Blank'));
      } else if (filterVal === 'failed') {
-        filtered = filtered.filter(a => a.health === 'Failed');
+        filtered = filtered.filter(a => a.health === 'Failed' || Number(a.status) >= 400);
      } else if (filterVal === 'blank') {
-        filtered = filtered.filter(a => a.health === 'Blank');
+        filtered = filtered.filter(a => a.health === 'Blank' || a.recordCount === 0 || a.recordCount === '0' || a.businessStatus === 'Blank Response');
      } else if (filterVal === 'slow') {
-        filtered = filtered.filter(a => a.health === 'Slow');
+        filtered = filtered.filter(a => a.health === 'Slow' || Number(a.ms) > 2000);
      } else if (filterVal === '4xx') {
         filtered = filtered.filter(a => {
            const code = parseInt(a.status);
@@ -2693,7 +2711,6 @@ function renderApiTracker(apis) {
   };
 
   // Wire Filter Pills
-  const pills = document.querySelectorAll('.filter-pill');
   pills.forEach(pill => {
      pill.onclick = () => {
         pills.forEach(p => p.classList.remove('active'));
@@ -2725,12 +2742,12 @@ function renderApiTracker(apis) {
 
   // ── Tab 2: Blank Responses Panel ──────────────────────────────────────────
   const blankContainer = document.getElementById('api-blank-container');
-  const blankApis = apis.filter(a => a.health === 'Blank' || a.recordCount === 0);
+  const blankApis = sourceApis.filter(a => a.health === 'Blank' || a.recordCount === 0 || a.recordCount === '0' || a.businessStatus === 'Blank Response');
   if (!blankApis.length) {
      blankContainer.innerHTML = '<div class="no-data-state"><p>No blank responses detected (count = 0)</p></div>';
   } else {
      blankContainer.innerHTML = blankApis.map(api => {
-        const origIdx = STATE.analysis.apis.indexOf(api);
+        const origIdx = sourceApis.indexOf(api);
         return `
           <div class="api-card" data-idx="${origIdx}" style="border-left: 3px solid #F59E0B;">
             <div style="font-weight: 700; color: var(--text-light);">${escHtml(api.name)}</div>
@@ -2742,7 +2759,7 @@ function renderApiTracker(apis) {
      blankContainer.querySelectorAll('.api-card').forEach(card => {
         card.addEventListener('click', () => {
            const idx = parseInt(card.dataset.idx);
-           renderApiDetails(STATE.analysis.apis[idx]);
+           renderApiDetails(sourceApis[idx]);
         });
      });
   }
@@ -2750,7 +2767,7 @@ function renderApiTracker(apis) {
   // ── Tab 3: Aggregated Stats Table ──────────────────────────────────────────
   const statsTbody = document.getElementById('api-stats-tbody');
   const grouped = {};
-  apis.forEach(api => {
+  sourceApis.forEach(api => {
      const name = api.name || 'API_CALL';
      if (!grouped[name]) grouped[name] = [];
      grouped[name].push(api);
@@ -2974,7 +2991,10 @@ function renderApiDetails(api) {
   panel.innerHTML = `
     <div class="api-details-header">
       <span class="api-details-header-title">${escHtml(api.name)}</span>
-      <span class="api-badge ${badgeClass}" style="font-size:12px; padding:3px 10px;">${badgeText}</span>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button id="copy-curl-btn" type="button" style="background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.35);color:#60A5FA;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;">Copy as cURL</button>
+        <span class="api-badge ${badgeClass}" style="font-size:12px; padding:3px 10px;">${badgeText}</span>
+      </div>
     </div>
     <div class="api-details-content" style="max-height: calc(100vh - 220px); overflow-y: auto; padding-right: 4px;">
 
@@ -3072,6 +3092,27 @@ function renderApiDetails(api) {
       <div id="api-brain-investigation-container" style="margin-top:16px;"></div>
 
     </div>`;
+
+  // ── Copy as cURL handler ─────────────────────────────────────────────────
+  const copyCurlBtn = document.getElementById('copy-curl-btn');
+  if (copyCurlBtn) {
+    copyCurlBtn.addEventListener('click', async () => {
+      const method = (api.method || 'GET').toUpperCase();
+      const url = redactPII(api.endpoint || api.name || '');
+      const parts = [`curl -X ${method} '${url}'`];
+      if (api.headers && typeof api.headers === 'object') {
+        Object.entries(api.headers).forEach(([k, v]) => parts.push(`  -H '${redactPII(k)}: ${redactPII(v)}'`));
+      }
+      if (api.request && api.request !== 'N/A' && api.request !== 'NOT LOGGED') {
+        parts.push(`  -d '${redactPII(String(api.request)).replace(/'/g, `'\\''`)}'`);
+      }
+      try {
+        await navigator.clipboard.writeText(parts.join(' \\\n'));
+        copyCurlBtn.textContent = 'Copied cURL!';
+        setTimeout(() => { copyCurlBtn.textContent = 'Copy as cURL'; }, 1600);
+      } catch (_) {}
+    });
+  }
 
   // ── Inject Brain Investigation Report ────────────────────────────────────
   if (window.LOGRADAR_BRAIN) {
@@ -4617,11 +4658,77 @@ function appendChat(role, html) {
 }
 
 function generateAIAnswer(q) {
-  if (!STATE.analysis) {
-    return '⚠️ No log file loaded yet. Please upload or paste a log file first, then ask me your question.';
+  const hasLog = !!(STATE.analysis && STATE.parsed && STATE.parsed.length);
+  const sData = typeof getActiveScreenDefinition === 'function' ? getActiveScreenDefinition() : null;
+  const hasScreen = !!(STATE.screenDefinition || sData);
+
+  if (!hasLog && !hasScreen) {
+    return 'No log file or screen definition is loaded yet. Upload or paste a log file (or upload a Screen JSON) first, then ask me anything about it.';
   }
+
+  // Conversational greeting / help
+  if (/^(hi|hello|hey|help|what can you do|menu)\b[!.?]*$/i.test(q.trim())) {
+    const parts = [];
+    if (hasLog) parts.push(`<strong>Log:</strong> ${escHtml(STATE.currentFile || 'Pasted log')} (${STATE.parsed.length} entries, ${STATE.analysis.errors.length} errors, ${STATE.analysis.apis.length} APIs)`);
+    if (hasScreen) parts.push(`<strong>Screen:</strong> ${escHtml(STATE.currentScreenFile || STATE.analysis?.screen || 'Loaded Screen JSON')}`);
+    return `I'm ready to help you investigate the loaded context:<br><br>${parts.join('<br>')}<br><br>Ask me about any <strong>API response</strong>, <strong>error/root cause</strong>, <strong>SQL/ORA code</strong>, <strong>thread/user</strong>, or <strong>screen field/script</strong>.`;
+  }
+
+  if (!hasLog && hasScreen) {
+    // Allow answering screen-only questions when no log is loaded yet
+    const sFields = sData?.fields || {};
+    const matchedField = Object.keys(sFields).find(f => q.toUpperCase().includes(f.toUpperCase()));
+    if (matchedField) {
+      const evs = Object.entries(sFields[matchedField]).map(([k, v]) => `<strong>${escHtml(k)}</strong><pre style="background:#0F172A;color:#E2E8F0;padding:10px;border-radius:6px;font-size:11.5px;white-space:pre-wrap;">${escHtml(v.code || '')}</pre>`).join('');
+      return `<strong>Screen Field: ${escHtml(matchedField)}</strong><br><br>${evs || 'Present in screen definition.'}`;
+    }
+    return `Screen JSON is loaded (fields: ${Object.keys(sFields).slice(0, 12).map(f => `<code>${escHtml(f)}</code>`).join(', ') || 'none'}). Upload a log file too if you want runtime error/API answers.`;
+  }
+
   const a = STATE.analysis;
   const lq = q.toLowerCase();
+  const stopWords = new Set(['find','show','get','give','tell','what','which','where','why','how','is','are','was','were','did','do','does','the','this','that','these','for','of','in','on','to','from','with','me','my','a','an','api','apis','response','responses','payload','body','log','logs','line','lines','please','check','look','about','can','you']);
+  const tokens = q.split(/[\s,;:?'"()]+/).map(t => t.trim()).filter(t => t.length >= 2 && !stopWords.has(t.toLowerCase()));
+
+  // ── Direct API / Response Lookup (conversational) ────────────────────────
+  if (/\b(response|payload|body|endpoint|callwebservice|ws)\b/i.test(q) || tokens.some(t => (a.apis || []).some(api => (api.name || '').toLowerCase().includes(t.toLowerCase()) || (api.endpoint || '').toLowerCase().includes(t.toLowerCase())))) {
+    const apis = a.apis || [];
+    let matched = [];
+    if (tokens.length) {
+      matched = apis.filter(api => tokens.some(t =>
+        (api.name || '').toLowerCase().includes(t.toLowerCase()) ||
+        (api.endpoint || '').toLowerCase().includes(t.toLowerCase()) ||
+        (api.response || '').toLowerCase().includes(t.toLowerCase())
+      ));
+    }
+    if (!matched.length && /\b(response|payload|body)\b/i.test(q)) {
+      matched = apis.filter(api => api.response && api.response !== 'NOT LOGGED' && api.response !== 'N/A');
+      if (!matched.length) matched = apis;
+    }
+    if (matched.length) {
+      const blocks = matched.slice(0, 4).map(api => {
+        const respRaw = api.response && api.response !== 'NOT LOGGED' ? api.response : '(Response body not logged)';
+        let formatted = String(respRaw);
+        try { formatted = JSON.stringify(JSON.parse(formatted), null, 2); } catch (_) {}
+        const safeResp = escHtml(redactPII(formatted.slice(0, 2000)));
+        const safeUrl = escHtml(redactPII(api.endpoint || api.name || 'Unknown'));
+        return `<div style="margin-bottom:12px;">
+          <strong>${escHtml(api.name)}</strong> · <code>${escHtml(api.method || 'GET')}</code> <code>${safeUrl}</code><br>
+          <span style="font-size:11.5px;color:var(--text-muted);">HTTP ${escHtml(api.status ?? 'N/A')} · ${escHtml(api.ms ?? 'N/A')}ms · ${escHtml(api.businessResult || 'Unknown')}</span>
+          <pre style="background:#0F172A;color:#E2E8F0;padding:10px;border-radius:6px;font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;margin-top:6px;">${safeResp}</pre>
+        </div>`;
+      }).join('');
+      return `<strong>Matched API Response${matched.length > 1 ? 's' : ''} (${matched.length}):</strong><br><br>${blocks}`;
+    }
+    // Fallback: search raw parsed log lines for Response + keyword
+    const rawMatches = (STATE.parsed || []).filter(e =>
+      /response|result\{|http/i.test(e.message || '') &&
+      (!tokens.length || tokens.some(t => (e.message || '').toLowerCase().includes(t.toLowerCase())))
+    ).slice(0, 5);
+    if (rawMatches.length) {
+      return `<strong>Matching Response Log Entries (${rawMatches.length}):</strong><pre style="background:#0F172A;color:#E2E8F0;padding:10px;border-radius:6px;font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;margin-top:8px;">${escHtml(redactPII(rawMatches.map(m => `[${m.timestamp || ''}] [${m.level}] ${m.message}`).join('\n\n').slice(0, 2500)))}</pre>`;
+    }
+  }
 
   // ── Brain-powered investigation queries ──────────────────────────────────
   if (/brain.*invest|logradar.*invest|full.*invest|deep.*invest|l3.*invest/i.test(q)) {
@@ -4888,6 +4995,30 @@ ${recsList ? `<strong>Recommendations:</strong><pre style="background:#0F172A;co
     if (!a.errors.length) return '✅ No errors found in this log!';
     return `⚠️ <strong>${a.errors.length} errors detected:</strong><br><br>` +
       a.groups.map(g => `• <strong>${g.key}</strong> × ${g.count} (${g.errType})`).join('<br>');
+  }
+
+  // Screen JSON field/script lookup for natural questions (e.g. "what does ORG_CODE do?")
+  if (tokens.length && sData?.fields) {
+    const matchedField = Object.keys(sData.fields).find(f => tokens.some(t => f.toUpperCase() === t.toUpperCase() || f.toUpperCase().includes(t.toUpperCase())));
+    if (matchedField) {
+      const evs = Object.entries(sData.fields[matchedField]).map(([k, v]) => `<strong>${escHtml(k)}</strong><pre style="background:#0F172A;color:#E2E8F0;padding:10px;border-radius:6px;font-size:11.5px;white-space:pre-wrap;">${escHtml(v.code || '')}</pre>`).join('');
+      const logHits = (STATE.parsed || []).filter(e => (e.message || '').toUpperCase().includes(matchedField.toUpperCase())).slice(0, 3);
+      const logHtml = logHits.length ? `<br><strong>Related Log Entries (${logHits.length}):</strong><pre style="background:#0F172A;color:#E2E8F0;padding:10px;border-radius:6px;font-size:11.5px;white-space:pre-wrap;">${escHtml(redactPII(logHits.map(l => `[${l.timestamp || ''}] [${l.level}] ${l.message.slice(0, 240)}`).join('\n')))}</pre>` : '';
+      return `<strong>Screen Field: ${escHtml(matchedField)}</strong><br><br>${evs || 'Configured in screen definition.'}${logHtml}`;
+    }
+  }
+
+  // Conversational keyword search over parsed log entries before fallback
+  if (tokens.length) {
+    const hits = (STATE.parsed || []).filter(e =>
+      tokens.some(t => (`${e.source || ''} ${e.thread || ''} ${e.message || ''}`).toLowerCase().includes(t.toLowerCase()))
+    );
+    if (hits.length) {
+      const sorted = [...hits].sort((x, y) => (['FATAL','ERROR','WARN'].includes(y.level) ? 1 : 0) - (['FATAL','ERROR','WARN'].includes(x.level) ? 1 : 0));
+      const preview = sorted.slice(0, 6).map(e => `[${e.timestamp || 'No time'}] [${e.level}] ${e.source || ''}: ${(e.message || '').slice(0, 320)}`).join('\n\n');
+      return `<strong>Found ${hits.length} matching log entr${hits.length === 1 ? 'y' : 'ies'} for</strong> <code>${escHtml(tokens.join(', '))}</code>:<pre style="font-family:'Fira Code', monospace; background:#0F172A; color:#E2E8F0; padding:12px; border-radius:8px; overflow:auto; max-height:280px; font-size:11.5px; line-height:1.5; white-space:pre-wrap; word-break:break-word; margin-top:8px;">${escHtml(redactPII(preview))}</pre>`;
+    }
+    return `I only answer questions based on the currently loaded log and screen definition, and I couldn't find any evidence matching <code>${escHtml(tokens.join(', '))}</code>. Try asking about an API name, field name, error, or thread present in the log.`;
   }
 
   // Generic fallback
@@ -7028,6 +7159,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const sidebarToggle = document.getElementById('sidebar-toggle');
+  const closeMobileSidebar = () => {
+    document.body.classList.remove('sidebar-open');
+    if (sidebarToggle) {
+      sidebarToggle.setAttribute('aria-expanded', 'false');
+      sidebarToggle.textContent = 'Menu';
+    }
+  };
   if (sidebarToggle) {
     sidebarToggle.addEventListener('click', () => {
       const isOpen = document.body.classList.toggle('sidebar-open');
@@ -7035,6 +7173,46 @@ document.addEventListener('DOMContentLoaded', () => {
       sidebarToggle.textContent = isOpen ? 'Close' : 'Menu';
     });
   }
+  document.querySelectorAll('.sidebar .nav-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (window.innerWidth <= 760) closeMobileSidebar();
+    });
+  });
+  document.querySelector('.views-area')?.addEventListener('click', () => {
+    if (window.innerWidth <= 760 && document.body.classList.contains('sidebar-open')) closeMobileSidebar();
+  });
+
+  // ─── Global Floating Hover Tooltip (for sidebar menus, controls & charts) ──
+  const tipEl = document.createElement('div');
+  tipEl.id = 'lri-hover-tooltip';
+  tipEl.setAttribute('role', 'tooltip');
+  document.body.appendChild(tipEl);
+  let tipTarget = null;
+  document.addEventListener('pointerover', e => {
+    const el = e.target?.closest?.('[data-tooltip]');
+    if (!el || !el.dataset.tooltip) return;
+    tipTarget = el;
+    tipEl.textContent = el.dataset.tooltip;
+    tipEl.classList.add('is-visible');
+    const r = el.getBoundingClientRect();
+    const tw = tipEl.offsetWidth || 220;
+    const th = tipEl.offsetHeight || 32;
+    let left = r.right + 10;
+    let top = r.top + (r.height - th) / 2;
+    if (left + tw > window.innerWidth - 12) {
+      left = Math.max(12, Math.min(window.innerWidth - tw - 12, r.left + (r.width - tw) / 2));
+      top = r.bottom + 8;
+      if (top + th > window.innerHeight - 12) top = Math.max(12, r.top - th - 8);
+    }
+    tipEl.style.left = `${Math.round(left)}px`;
+    tipEl.style.top = `${Math.round(Math.max(8, Math.min(window.innerHeight - th - 8, top)))}px`;
+  });
+  document.addEventListener('pointerout', e => {
+    if (tipTarget && !tipTarget.contains(e.relatedTarget)) {
+      tipTarget = null;
+      tipEl.classList.remove('is-visible');
+    }
+  });
 
   // Initialize empty state for API Tracker
   renderApiTracker(null);

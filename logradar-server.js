@@ -112,6 +112,29 @@ function handlePing(res) {
   res.end(JSON.stringify({ ok: true, server: 'logradar-local', version: '1.0' }));
 }
 
+/* ---------- API: /api/tail ------------------------------------------------ */
+function handleTail(req, res) {
+  const urlObj = new URL(req.url, 'http://127.0.0.1');
+  const filePath = urlObj.searchParams.get('path') || '';
+  const maxLines = Math.min(20000, Math.max(50, parseInt(urlObj.searchParams.get('lines') || '5000', 10) || 5000));
+  if (!filePath || !fs.existsSync(filePath)) {
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: false, error: 'File not found' }));
+    return;
+  }
+  fs.readFile(filePath, 'utf8', (err, data) => {
+    if (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+      return;
+    }
+    const lines = data.split(/\r?\n/);
+    const sliced = lines.slice(-maxLines).join('\n');
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, filename: path.basename(filePath), totalLines: lines.length, content: sliced }));
+  });
+}
+
 /* ---------- Static file server -------------------------------------------- */
 function handleStatic(req, res) {
   let safeUrl = req.url.split('?')[0];
@@ -154,6 +177,10 @@ const server = http.createServer(async (req, res) => {
 
   if (pathname === '/api/ping') {
     return handlePing(res);
+  }
+
+  if (pathname === '/api/tail' && req.method === 'GET') {
+    return handleTail(req, res);
   }
 
   if (pathname === '/api/open-in-editor' && req.method === 'POST') {
