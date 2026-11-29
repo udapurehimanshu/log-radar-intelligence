@@ -48,7 +48,7 @@
   function createSession(input) {
     const parsed = Array.isArray(input.parsed) ? input.parsed : [], analysis = input.analysis || {};
     const sourceId = id('source', input.filename, 0);
-    const session = { id: id('session', input.filename, Date.now()), source: { id: sourceId, filename: input.filename || 'pasted log', kind: 'log' }, rawLines: input.rawLines || [], records: { screens: [], fields: [], lifecycleEvents: [], apiCalls: [], loggerEvents: [], statusMessages: [], incidents: [], evidence: [], unmappedEvents: [], unreturnedApis: [], threads: [] }, relationships: [] };
+    const session = { id: id('session', input.filename, Date.now()), source: { id: sourceId, filename: input.filename || 'pasted log', kind: 'log' }, rawLines: input.rawLines || [], records: { screens: [], fields: [], lifecycleEvents: [], apiCalls: [], loggerEvents: [], statusMessages: [], incidents: [], evidence: [], unmappedEvents: [], unreturnedApis: [], threads: [], issueCatalog: [] }, relationships: [] };
     const fieldMap = new Map(), screenMap = new Map(), txMap = new Map(), threadScreens = new Map(), pendingThreadApis = new Map(), threadSet = new Set();
     const getField = (name, screenName, line) => {
       const key = `${screenName || ''}::${name}`;
@@ -109,6 +109,43 @@
     });
     session.records.unreturnedApis = Array.from(pendingThreadApis.values());
     session.records.threads = Array.from(threadSet);
+
+    // Deep multi-category issue catalog across the entire log (not just the first NPE)
+    const catalogMap = new Map();
+    const addCatalog = (key, category, title, detail, eventId, severity) => {
+      if (!catalogMap.has(key)) {
+        catalogMap.set(key, { key, category, title, detail, count: 0, eventId: eventId || '', severity: severity || 'MEDIUM' });
+      }
+      catalogMap.get(key).count++;
+    };
+    session.records.incidents.forEach(inc => {
+      const msg = inc.summary || '';
+      const excM = msg.match(/\b(NullPointerException|JSONException|TargetError|SQLException|ClassCastException|NumberFormatException|ArrayIndexOutOfBoundsException|IndexOutOfBoundsException|IllegalArgumentException|SocketTimeoutException|IOException|ParseException)\b/);
+      const oraM = msg.match(/\b(ORA-\d{5})\b/i);
+      const httpM = msg.match(/(?:HTTP(?:\/\d\.\d)?\s+|status(?:\s*code)?\s*[:=]\s*|response\s*code\s*[:=]\s*)(4\d\d|5\d\d)\b/i);
+      if (oraM) addCatalog(`ORA:${oraM[1].toUpperCase()}`, 'Database', oraM[1].toUpperCase(), msg.slice(0, 140), inc.loggerEventId, 'HIGH');
+      if (httpM) addCatalog(`HTTP:${httpM[1]}`, 'HTTP/API', `HTTP ${httpM[1]}`, msg.slice(0, 140), inc.loggerEventId, 'HIGH');
+      if (excM) addCatalog(`EXC:${excM[1]}`, inc.issueType || 'Script/Runtime', excM[1], msg.slice(0, 140), inc.loggerEventId, 'HIGH');
+      if (!oraM && !httpM && !excM) {
+        const shortKey = msg.split('\n')[0].trim().slice(0, 48);
+        addCatalog(`INC:${inc.issueType}:${shortKey}`, inc.issueType || 'Application Error', inc.issueType || 'Error', msg.slice(0, 140), inc.loggerEventId, inc.severity === 'FATAL' ? 'HIGH' : 'MEDIUM');
+      }
+    });
+    session.records.apiCalls.forEach(a => {
+      if (a.status >= 400) addCatalog(`API_ERR:${a.name}:${a.status}`, 'HTTP/API', `${a.name} (HTTP ${a.status})`, a.endpoint || `Returned HTTP ${a.status}`, (a.relatedEventIds || [])[0] || '', 'HIGH');
+      const rStr = String(a.response || '').trim();
+      if (rStr === '[]' || rStr === '{}' || /"items"\s*:\s*\[\s*\]|"count"\s*:\s*0/i.test(rStr)) {
+        addCatalog(`API_BLANK:${a.name}`, 'Blank API', `${a.name} (Empty Response)`, 'HTTP 200 with zero records', (a.relatedEventIds || [])[0] || '', 'MEDIUM');
+      }
+      if (typeof a.durationMs === 'number' && a.durationMs >= 2000) {
+        addCatalog(`API_SLOW:${a.name}`, 'Performance', `${a.name} (${a.durationMs}ms)`, 'Exceeded 2000ms latency threshold', (a.relatedEventIds || [])[0] || '', 'MEDIUM');
+      }
+    });
+    session.records.unreturnedApis.forEach(u => {
+      addCatalog(`API_HANG:${u.name}`, 'Silent Hang', `${u.name} (No Response)`, `Started on ${u.thread} without response`, u.loggerEventId, 'HIGH');
+    });
+    session.records.issueCatalog = Array.from(catalogMap.values()).sort((a, b) => (b.severity === 'HIGH' ? 1 : 0) - (a.severity === 'HIGH' ? 1 : 0) || b.count - a.count);
+
     return session;
   }
   const store = { session: null, filters: {}, setSession(s) { this.session = s; return s; }, setFilters(s) { this.filters = { ...this.filters, ...s }; return this.filters; }, clearFilters() { this.filters = {}; return this.filters; } };

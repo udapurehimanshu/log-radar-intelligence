@@ -4067,6 +4067,21 @@ body:not([data-theme="light"]) .lri-mini-bar-bg { background: #3f3f46; }
 }
 .lri-cmd-item:hover { background:var(--bg-row-hover); color:var(--text-dark); }
 
+/* ─── Deep Issue Catalog (Evidence Summary) ───────────── */
+.lri-catalog { margin-top:14px; }
+.lri-catalog-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+.lri-catalog-item {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  width:100%; text-align:left; padding:8px 10px; border-radius:8px;
+  border:1px solid var(--border); background:var(--bg); color:var(--text-dark);
+  cursor:pointer; transition:border-color 140ms ease, background-color 140ms ease;
+}
+.lri-catalog-item:hover { border-color:var(--primary); background:var(--bg-row-hover); }
+.lri-catalog-item span { min-width:0; flex:1; }
+.lri-catalog-item b { display:block; font-size:11.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lri-catalog-item small { display:block; font-size:10px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lri-catalog-item em { font-style:normal; font-size:10.5px; font-weight:700; color:var(--text-normal); font-variant-numeric:tabular-nums; }
+
 /* ─── Site-Wide Unified UI, Animations & Hover Tooltips ── */
 .card, .logs-panel, .diag-drawer, .api-list-panel, .api-details-panel, .ai-chat-area {
   border-radius: 12px;
@@ -4213,6 +4228,21 @@ body[data-theme="light"] #lri-hover-tooltip {
   padding:9px 12px; border-radius:8px; font:inherit; font-size:13px; cursor:pointer;
 }
 .lri-cmd-item:hover { background:var(--bg-row-hover); color:var(--text-dark); }
+
+/* ─── Deep Issue Catalog (Evidence Summary) ───────────── */
+.lri-catalog { margin-top:14px; }
+.lri-catalog-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+.lri-catalog-item {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  width:100%; text-align:left; padding:8px 10px; border-radius:8px;
+  border:1px solid var(--border); background:var(--bg); color:var(--text-dark);
+  cursor:pointer; transition:border-color 140ms ease, background-color 140ms ease;
+}
+.lri-catalog-item:hover { border-color:var(--primary); background:var(--bg-row-hover); }
+.lri-catalog-item span { min-width:0; flex:1; }
+.lri-catalog-item b { display:block; font-size:11.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lri-catalog-item small { display:block; font-size:10px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.lri-catalog-item em { font-style:normal; font-size:10.5px; font-weight:700; color:var(--text-normal); font-variant-numeric:tabular-nums; }
 
 
 

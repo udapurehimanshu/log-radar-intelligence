@@ -73,4 +73,17 @@ const hangSession = context.window.LRI.createSession({
 assert.equal(hangSession.records.unreturnedApis.length, 1);
 assert.equal(hangSession.records.unreturnedApis[0].name, 'WORK_ORDER_WS');
 
+const multiIssueSession = context.window.LRI.createSession({
+  filename: 'multi-issue.log',
+  parsed: [
+    { timestamp: '2026-01-01 15:00:00', thread: 'T-1', level: 'ERROR', source: 'Script', message: 'NullPointerException at line 12', index: 1 },
+    { timestamp: '2026-01-01 15:00:01', thread: 'T-1', level: 'ERROR', source: 'API', message: 'HTTP 403 Forbidden on /orders', index: 2 },
+    { timestamp: '2026-01-01 15:00:02', thread: 'T-1', level: 'ERROR', source: 'DB', message: 'ORA-00904 invalid column', index: 3 },
+  ],
+  analysis: {},
+});
+assert.ok(multiIssueSession.records.issueCatalog.some(c => c.title === 'NullPointerException'));
+assert.ok(multiIssueSession.records.issueCatalog.some(c => c.title === 'HTTP 403'));
+assert.ok(multiIssueSession.records.issueCatalog.some(c => c.title === 'ORA-00904'));
+
 console.log('foundation.test.js: passed');

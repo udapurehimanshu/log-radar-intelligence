@@ -4978,26 +4978,25 @@ ${recsList ? `<strong>Recommendations:</strong><pre style="background:#0F172A;co
     return a.execSummary ? `📋 <strong>Executive Summary</strong><br><br>${a.execSummary}` : 'No summary available — load a log file first.';
   }
 
-  if (/root cause|why.*fail|what.*cause|what happened/i.test(q)) {
+  if (/root cause|why.*fail|what.*cause|what happened|all issue|other issue/i.test(q)) {
+    const catalog = window.LRI?.store?.session?.records?.issueCatalog || [];
     const err = a.errors[0] || STATE.parsed.find(r => r.level === 'ERROR' || r.level === 'WARN');
-    if (!err && !(a.blankApis && a.blankApis.length)) return 'No errors or failures were found in the loaded log.';
+    if (!err && !catalog.length && !(a.blankApis && a.blankApis.length)) return 'No errors or failures were found in the loaded log.';
     const d = err ? analyzeRow(err, STATE.parsed, a) : null;
     const failedApis = (a.apis || []).filter(x => x.status >= 400);
     const parts = [];
     if (d) {
-      parts.push(`<strong>Primary Error Type:</strong> ${escHtml(d.errType || 'Error')} (${escHtml(d.confidence || 0)}% confidence)`);
-      parts.push(`<strong>Why it failed:</strong> ${escHtml(d.rootCause || err.message.slice(0, 240))}`);
-      if (d.scriptName || d.lineNo) parts.push(`<strong>Location:</strong> ${escHtml(d.scriptName || d.module || 'Unknown')}${d.lineNo ? ` (Line ${escHtml(d.lineNo)})` : ''}`);
+      parts.push(`<strong>Primary Error:</strong> ${escHtml(d.errType || 'Error')} (${escHtml(d.confidence || 0)}% confidence) — ${escHtml(d.rootCause || err.message.slice(0, 220))}`);
     }
-    if (failedApis.length) {
-      parts.push(`<strong>Failing APIs:</strong> ${failedApis.slice(0, 3).map(x => `${escHtml(x.name)} (HTTP ${escHtml(x.status)})`).join(', ')}`);
-    } else if (a.blankApis?.length) {
-      parts.push(`<strong>Blank APIs:</strong> ${a.blankApis.slice(0, 3).map(x => `${escHtml(x.name)} (HTTP 200 empty)`).join(', ')}`);
+    if (catalog.length) {
+      parts.push(`<strong>All Distinct Issues Found (${catalog.length}):</strong><br>` + catalog.slice(0, 8).map(c => `• <strong>${escHtml(c.title)}</strong> [${escHtml(c.category)}] ×${c.count} — ${escHtml(c.detail)}`).join('<br>'));
+    } else if (a.groups?.length) {
+      parts.push(`<strong>All Error Groups:</strong> ${a.groups.slice(0, 6).map(g => `${escHtml(g.key)} ×${g.count}`).join(' · ')}`);
     }
-    if (a.groups?.length) {
-      parts.push(`<strong>Top Error Groups:</strong> ${a.groups.slice(0, 3).map(g => `${escHtml(g.key)} ×${g.count}`).join(' · ')}`);
-    }
-    return `<strong>Root Cause Summary</strong><br><br>${parts.join('<br>')}`;
+    if (failedApis.length) parts.push(`<strong>Failing APIs:</strong> ${failedApis.slice(0, 4).map(x => `${escHtml(x.name)} (HTTP ${escHtml(x.status)})`).join(', ')}`);
+    if (a.blankApis?.length) parts.push(`<strong>Blank APIs:</strong> ${a.blankApis.slice(0, 4).map(x => `${escHtml(x.name)} (HTTP 200 empty)`).join(', ')}`);
+    if (a.sqls?.length) parts.push(`<strong>Database Errors:</strong> ${a.sqls.slice(0, 3).map(s => `ORA-${escHtml(s.code)}`).join(', ')}`);
+    return `<strong>Deep Root Cause &amp; Issue Scan</strong><br><br>${parts.join('<br><br>')}`;
   }
 
   if (/script fail|beandshell|target.*error|line number/i.test(q)) {
