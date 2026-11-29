@@ -7268,13 +7268,18 @@ document.addEventListener('DOMContentLoaded', () => {
       sidebarToggle.textContent = isOpen ? 'Close' : 'Menu';
     });
   }
-  document.querySelectorAll('.sidebar .nav-item').forEach(btn => {
+  document.querySelectorAll('.sidebar .nav-item, .sidebar .paste-submit-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       if (window.innerWidth <= 760) closeMobileSidebar();
     });
   });
-  document.querySelector('.views-area')?.addEventListener('click', () => {
-    if (window.innerWidth <= 760 && document.body.classList.contains('sidebar-open')) closeMobileSidebar();
+  document.getElementById('sidebar-close-btn')?.addEventListener('click', closeMobileSidebar);
+  document.addEventListener('click', e => {
+    if (window.innerWidth <= 760 && document.body.classList.contains('sidebar-open')) {
+      if (!e.target.closest('.sidebar') && !e.target.closest('#sidebar-toggle')) {
+        closeMobileSidebar();
+      }
+    }
   });
 
   // ─── Global Floating Hover Tooltip (for sidebar menus, controls & charts) ──

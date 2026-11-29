@@ -3670,7 +3670,22 @@ body[data-theme="light"] .lri-chart-bar { fill:#cbd5e1; opacity:0.95; }
   .graph-canvas-card { min-height:340px; }
   .graph-detail-card { min-width:0; border-left:none !important; }
 }
+.sidebar-close-btn { display: none; }
 @media (max-width:760px) {
+  .sidebar-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-normal);
+    font-size: 14px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
   .topbar {
     flex-wrap: wrap !important;
     height: auto !important;
