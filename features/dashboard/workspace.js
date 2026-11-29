@@ -409,7 +409,12 @@
   }
   function render() {
     const r = records();
-    if (!state.session) { root.innerHTML = `<section class="lri-investigation lri-empty"><h2>Investigation workspace</h2><p>Upload a log file to build an evidence-backed investigation. No sample findings are shown here.</p></section>`; return; }
+    if (!state.session) {
+      root.innerHTML = `<section class="lri-investigation lri-empty"><h2>Investigation workspace</h2><p>Upload a log file to build an evidence-backed investigation. No sample findings are shown here.</p><div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;"><button type="button" class="lri-tool-btn is-active" id="lri-empty-upload-btn">Upload Log File</button><button type="button" class="lri-tool-btn" id="lri-empty-menu-btn">Open Menu / Samples</button></div></section>`;
+      root.querySelector('#lri-empty-upload-btn')?.addEventListener('click', () => document.getElementById('upload-btn')?.click());
+      root.querySelector('#lri-empty-menu-btn')?.addEventListener('click', () => document.getElementById('sidebar-toggle')?.click());
+      return;
+    }
     if (!state.selectedScreenId && r.screens[0]) state.selectedScreenId = r.screens[0].id;
     const fields = visibleFields();
     if (!fields.some(f => f.id === state.selectedFieldId)) state.selectedFieldId = fields[0]?.id || '';
