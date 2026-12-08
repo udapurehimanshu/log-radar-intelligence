@@ -7,7 +7,7 @@
   <title>Log Radar Intelligence</title>
   <meta name="description"
     content="Enterprise application behaviour analysis, API intelligence, and evidence-backed debugging.">
-  <link rel="stylesheet" href="index.css?v=20261129_4">
+  <link rel="stylesheet" href="index.css?v=20261208_2">
   <!-- Monaco Editor Loader -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.39.0/min/vs/loader.min.js"></script>
   <script>
@@ -15,7 +15,7 @@
   </script>
 </head>
 
-<body data-theme="light">
+<body data-theme="dark">
 
   <!-- ══ Global Upload Progress Bar (top of page) ══ -->
   <div id="upload-progress-bar" style="display:none;">
@@ -127,14 +127,24 @@
     <nav class="sidebar-nav">
       <div class="sidebar-nav-section">Analysis Views</div>
 
-      <button class="nav-item active" data-view="dashboard" id="nav-dashboard" data-tooltip="Overview bento, telemetry analysis, field lifecycle, and inline Ask AI">
+      <button class="nav-item active" data-view="flexi" id="nav-flexi" data-tooltip="Intellinum Flexi SCM & WMS Log Reviewer, Multi-file & RCA">
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+        </svg>
+        Dashboard
+      </button>
+
+      <button class="nav-item" data-view="dashboard" id="nav-dashboard" data-tooltip="Overview bento, telemetry analysis, field lifecycle, and inline Ask AI">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <rect x="3" y="3" width="7" height="7" />
           <rect x="14" y="3" width="7" height="7" />
           <rect x="14" y="14" width="7" height="7" />
           <rect x="3" y="14" width="7" height="7" />
         </svg>
-        Dashboard
+        Analytical View
         <span class="nav-badge" id="nav-badge-errors" style="display:none">0</span>
       </button>
 
@@ -295,7 +305,7 @@
     <div class="views-area">
 
       <!-- ═══════════ DASHBOARD VIEW ═══════════ -->
-      <div class="view active" id="view-dashboard">
+      <div class="view" id="view-dashboard">
 
         <div class="view-title">Diagnostic Dashboard</div>
         <div class="view-subtitle">Automated analysis — executive summary across any application, framework, or platform
@@ -1254,6 +1264,11 @@
         </div>
       </div>
 
+      <!-- ═══════════ FLEXI LOG REVIEWER VIEW ═══════════ -->
+      <div class="view active" id="view-flexi">
+        <div id="flexi-reviewer-root"></div>
+      </div>
+
       <!-- ═══════════ ASK AI VIEW ═══════════ -->
       <div class="view" id="view-askai">
         <div class="view-title">Ask Log AI</div>
@@ -1376,11 +1391,13 @@
     Drop log file here
   </div>
 
-  <script src="core/lri-foundation.js?v=20261129_4"></script>
-  <script src="sample_logs.js?v=20261129_4"></script>
-  <script src="logradar-brain.js?v=20261129_4"></script>
-  <script src="app.js?v=20261129_4"></script>
-  <script src="features/dashboard/workspace.js?v=20261129_4"></script>
+  <script src="core/lri-foundation.js?v=20261207_6"></script>
+  <script src="core/flexi-extractor.js?v=20261207_6"></script>
+  <script src="sample_logs.js?v=20261207_6"></script>
+  <script src="logradar-brain.js?v=20261207_6"></script>
+  <script src="app.js?v=20261208_1"></script>
+  <script src="features/dashboard/workspace.js?v=20261208_1"></script>
+  <script src="features/flexi-reviewer.js?v=20261208_3"></script>
 </body>
 
 </html>

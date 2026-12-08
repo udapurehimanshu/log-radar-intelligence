@@ -115,7 +115,10 @@ function handlePing(res) {
 /* ---------- API: /api/tail ------------------------------------------------ */
 function handleTail(req, res) {
   const urlObj = new URL(req.url, 'http://127.0.0.1');
-  const filePath = urlObj.searchParams.get('path') || '';
+  let filePath = urlObj.searchParams.get('path') || '';
+  if (filePath && !path.isAbsolute(filePath)) {
+    filePath = path.join(PUBLIC_DIR, filePath);
+  }
   const maxLines = Math.min(20000, Math.max(50, parseInt(urlObj.searchParams.get('lines') || '5000', 10) || 5000));
   if (!filePath || !fs.existsSync(filePath)) {
     res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -138,6 +141,7 @@ function handleTail(req, res) {
 /* ---------- Static file server -------------------------------------------- */
 function handleStatic(req, res) {
   let safeUrl = req.url.split('?')[0];
+  try { safeUrl = decodeURIComponent(safeUrl); } catch (_) {}
   if (safeUrl === '/') safeUrl = '/index.html';
 
   const filePath = path.join(PUBLIC_DIR, safeUrl);
