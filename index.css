@@ -3623,6 +3623,9 @@ body:not([data-theme="light"]) .dbg-step-item {
   .mobile-upload-bar {
     display: flex;
   }
+  .fr-desktop-header {
+    display: none !important;
+  }
 }
 [data-tooltip]:active::after,
 .nav-item.active::after {

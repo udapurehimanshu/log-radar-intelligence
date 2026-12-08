@@ -287,7 +287,7 @@
     ` : '';
 
     const headerBar = `
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+      <div class="fr-desktop-header" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
         <div>
           <div class="view-title">Flexi Diagnostics &amp; Event Reviewer</div>
           <div class="view-subtitle" style="margin-bottom:0;">Stateful SCM &amp; WMS event extraction, method calls, and root-cause spotlight</div>
