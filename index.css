@@ -3614,6 +3614,16 @@ body:not([data-theme="light"]) .dbg-step-item {
 .analyzer-layout:not(:has(.diag-drawer.open)) {
   grid-template-columns: 1fr !important;
 }
+.mobile-upload-bar {
+  display: none;
+  gap: 8px;
+  padding: 10px 12px 0;
+}
+@media (max-width: 760px) {
+  .mobile-upload-bar {
+    display: flex;
+  }
+}
 [data-tooltip]:active::after,
 .nav-item.active::after {
   display: none !important;

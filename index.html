@@ -7,7 +7,7 @@
   <title>Log Radar Intelligence</title>
   <meta name="description"
     content="Enterprise application behaviour analysis, API intelligence, and evidence-backed debugging.">
-  <link rel="stylesheet" href="index.css?v=20261208_2">
+  <link rel="stylesheet" href="index.css?v=20261208_4">
   <!-- Monaco Editor Loader -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.39.0/min/vs/loader.min.js"></script>
   <script>
@@ -303,6 +303,14 @@
 
     <!-- Views -->
     <div class="views-area">
+      <div id="mobile-upload-bar" class="mobile-upload-bar">
+        <button type="button" class="theme-toggle" onclick="document.getElementById('upload-btn').click()" style="flex:1; background:#ffe023; color:#080a08; border-color:#ffe023; font-weight:700;">
+          ⬆️ Upload Log File
+        </button>
+        <button type="button" class="theme-toggle" onclick="document.getElementById('upload-screen-btn').click()" style="flex:1;">
+          🖥️ Upload Screen / Code
+        </button>
+      </div>
 
       <!-- ═══════════ DASHBOARD VIEW ═══════════ -->
       <div class="view" id="view-dashboard">
